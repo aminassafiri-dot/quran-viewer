@@ -1,11 +1,11 @@
 // Bump VERSION whenever you replace any app file, so phones pick up the update.
 // Keep it the same as APP_VERSION in index.html.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'quran-viewer-' + VERSION;
 
 // The PDF has its own cache so a new app version does not download the 6 MB file again.
 // Change PDF_VERSION only when the PDF itself is replaced.
-const PDF_VERSION = 'v1';
+const PDF_VERSION = 'v2';
 const PDF_CACHE = 'quran-pdf-' + PDF_VERSION;
 const PDF = 'quran_pages_1-604.pdf';
 
@@ -19,14 +19,14 @@ self.addEventListener('install', e => {
     // Each file is cached on its own, so one failure can never block the service worker installing
     // cache:'reload' skips the browser's own HTTP cache, so a new version is never filled with stale copies
     await Promise.all(CORE.map(f => c.add(new Request(f, { cache: 'reload' })).catch(err => console.warn('cache miss', f, err))));
-    try {
-      const pc = await caches.open(PDF_CACHE);
-      if (!(await pc.match(PDF))) {
-        const old = await caches.match(PDF);                 // reuse a copy saved by an older version
-        if (old) await pc.put(PDF, old);
-        else { const r = await fetch(PDF); if (r.ok) await pc.put(PDF, r); }
-      }
-    } catch (err) { console.warn('pdf cache miss', err); }
+    // A changed PDF_VERSION must fetch the new PDF, never copy an older cached one.
+    // If downloading fails, abort installation so the existing offline version stays active.
+    const pc = await caches.open(PDF_CACHE);
+    if (!(await pc.match(PDF))) {
+      const response = await fetch(new Request(PDF, { cache: 'reload' }));
+      if (!response.ok) throw new Error('PDF download failed: ' + response.status);
+      await pc.put(PDF, response);
+    }
   })());
 });
 
