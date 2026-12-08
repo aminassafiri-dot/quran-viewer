@@ -98,10 +98,17 @@
   #busy{position:fixed;z-index:15;top:calc(var(--bar-h) + env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);width:26px;height:26px;border:3px solid #00000030;border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;display:none;background:#fff8}
   #busy.on{display:block}
   .stats-summary{font-size:13px;margin:8px 0;color:var(--fg)}
-  .week-chart{display:flex;align-items:end;gap:6px;height:122px;padding:10px 2px 18px;border-bottom:1px solid #ffffff55;margin-bottom:15px}
-  .week-col{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:end;flex-direction:column;position:relative;gap:3px}
+  .chart-scroll{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;margin:2px 0 18px;padding-bottom:4px}
+  .week-chart{display:flex;align-items:end;gap:5px;height:135px;min-width:740px;padding:12px 4px 22px;border-bottom:1px solid #ffffff55;margin-bottom:0}
+  .week-col{flex:1;min-width:31px;height:100%;display:flex;align-items:center;justify-content:end;flex-direction:column;position:relative;gap:3px}
   .week-bar{background:#69b7e6;border-radius:4px 4px 0 0;width:75%;min-height:2px}
   .week-val{font-size:11px;color:var(--fg)}.week-label{position:absolute;bottom:-18px;font-size:10px;white-space:nowrap;color:var(--fg)}
+  .backup-details{margin:18px 0 12px;border-top:1px solid #ffffff33;border-bottom:1px solid #ffffff33}
+  .backup-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:13px 2px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+  .backup-details summary::-webkit-details-marker{display:none}
+  .expand-arrow{font-size:18px;transition:transform .15s ease}
+  .backup-details[open] .expand-arrow{transform:rotate(90deg)}
+  .backup-inner{padding:2px 0 14px}
   .backup-label{display:block;font-size:13px;margin:9px 0;color:var(--fg)}
   .backup-label input:not([type=checkbox]){display:block;width:100%;margin-top:4px;padding:9px;background:#fff;color:#222;border:1px solid #aaa;border-radius:6px}
   .backup-actions{display:flex;gap:5px;flex-wrap:wrap}.backup-actions button{padding:9px;border:0;border-radius:6px;background:#69b7e6;color:#102530}
@@ -115,24 +122,25 @@
 </div>
 
 <div id="panel">
-  <p>Swipe right for the next page, swipe left for the previous page. Tap the page to show or hide the toolbar. Your last page and scroll position are saved automatically. Works fully offline.</p>
-  <h3><span>Milestones</span><button id="logClear">Clear</button></h3>
-  <ul id="log"></ul>
-  <h3>Reading activity</h3>
-  <p class="meta">Forward page turns per week (not unique pages or verified reading).</p>
+  <h3>Weekly milestones · Last 20 weeks</h3>
   <div id="weekSummary" class="stats-summary"></div>
-  <div id="weekChart" class="week-chart" aria-label="Weekly page-turn chart"></div>
-  <p class="meta">Milestones reached per week</p>
-  <div id="milestoneChart" class="week-chart" aria-label="Weekly milestone chart"></div>
-  <h3>GitHub backup</h3>
-  <p class="meta">Use a separate <b>private</b> backup repository. Token stays on this device and is never included in the backup.</p>
-  <label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
-  <label class="backup-label">Backup repository <input id="ghRepo" autocomplete="off" placeholder="quran-reader-backup"></label>
-  <label class="backup-label">Fine-grained token <input id="ghToken" type="password" autocomplete="off" placeholder="Contents: read/write"></label>
-  <label class="backup-label"><input type="checkbox" id="ghAuto"> Automatic backup (on app activity, debounced)</label>
-  <div class="backup-actions"><button id="ghSave">Save settings</button><button id="ghNow">Back up now</button><button id="ghRestore">Restore</button></div>
-  <p class="meta" id="ghStatus" role="status"></p>
-  <p class="meta" id="storLbl"></p>
+  <div class="chart-scroll" id="chartScroll" aria-label="Scroll horizontally to view 20 weeks of milestones">
+    <div id="milestoneChart" class="week-chart" aria-label="Weekly milestone chart"></div>
+  </div>
+  <h3><span>Milestone log</span><button id="logClear">Clear</button></h3>
+  <ul id="log"></ul>
+  <details id="backupDetails" class="backup-details">
+    <summary>GitHub backup <span class="expand-arrow" aria-hidden="true">▸</span></summary>
+    <div class="backup-inner">
+      <p class="meta">Use a private backup repository. Your token stays on this device and is not included in backups.</p>
+      <label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
+      <label class="backup-label">Backup repository <input id="ghRepo" autocomplete="off" placeholder="app-backups"></label>
+      <label class="backup-label">Fine-grained token <input id="ghToken" type="password" autocomplete="off" placeholder="Contents: read/write"></label>
+      <label class="backup-label"><input type="checkbox" id="ghAuto"> Automatic backup (on app activity, debounced)</label>
+      <div class="backup-actions"><button id="ghSave">Save settings</button><button id="ghNow">Back up now</button><button id="ghRestore">Restore</button></div>
+      <p class="meta" id="ghStatus" role="status"></p>
+    </div>
+  </details>
   <p class="ver" id="verLbl"></p>
 </div>
 
@@ -155,7 +163,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // Keep this the same as VERSION in sw.js every time you publish an update.
-  const APP_VERSION = 'v9-native';
+  const APP_VERSION = 'v10';
   $('verLbl').textContent = 'Version ' + APP_VERSION;
 
   const DOC_ID = 'quran_pages_1-604';
@@ -219,19 +227,6 @@
 
   const setMsg = m => { $('loadMsg').textContent = m; };
 
-  // ---------- protect offline storage ----------
-  // Asks Android not to clear the saved copy of this app when the phone is short on space.
-  async function protectStorage() {
-    const lbl = $('storLbl');
-    try {
-      if (!(navigator.storage && navigator.storage.persist)) { lbl.textContent = ''; return; }
-      let ok = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      if (!ok) ok = await navigator.storage.persist();
-      lbl.textContent = ok ? 'Offline storage: protected ✓' : 'Offline storage: not protected';
-    } catch (e) { lbl.textContent = ''; }
-  }
-  protectStorage();
-
   // ---------- milestone log ----------
   let log = [];
   try { log = readData(LOG_KEY, []); } catch (e) {}
@@ -269,13 +264,13 @@
     log.unshift({ p: p, t: Date.now() });                 // newest first
     if (log.length > MILESTONE_MAX) log.length = MILESTONE_MAX;
     writeData(LOG_KEY, log); scheduleBackup();
-    renderLog();
+    renderLog(); renderStats();
   }
   $('logClear').onclick = () => {
     if (!confirm('Clear the milestone log?')) return;
     log = [];
     removeData(LOG_KEY); scheduleBackup();
-    renderLog();
+    renderLog(); renderStats();
   };
   renderLog();
 
@@ -291,15 +286,17 @@
     });
   }
   function renderStats() {
-    const now=monday(Date.now());const starts=Array.from({length:8},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-(7-i)*7);return d;});
-    const values=starts.map((start,i)=>Object.entries(daily).reduce((sum,[date,n])=>{
-      const t=new Date(date+'T12:00:00');const end=new Date(start);end.setDate(end.getDate()+7);
-      return sum+(t>=start && t<end ? (Number(n)||0):0);
-    },0));
-    const milestones=starts.map(start=>{const end=new Date(start);end.setDate(end.getDate()+7);return log.filter(x=>x.t>=start.getTime() && x.t<end.getTime()).length;});
+    const now=monday(Date.now());
+    const starts=Array.from({length:20},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-(19-i)*7);return d;});
+    const milestones=starts.map(start=>{
+      const end=new Date(start);end.setDate(end.getDate()+7);
+      return log.filter(x=>x.t>=start.getTime() && x.t<end.getTime()).length;
+    });
     const labels=starts.map(d=>String(d.getDate())+'/'+String(d.getMonth()+1));
-    renderBars('weekChart',values,labels);renderBars('milestoneChart',milestones,labels);
-    $('weekSummary').textContent='This week: '+values[7]+' forward page turns · '+milestones[7]+' milestones';
+    renderBars('milestoneChart',milestones,labels);
+    $('weekSummary').textContent='This week: '+milestones[19]+' milestones';
+    const scroll=$('chartScroll');
+    if (!scroll.dataset.initialised && panel.classList.contains('open')) { scroll.scrollLeft=scroll.scrollWidth;scroll.dataset.initialised='yes'; }
   }
   const CFG_KEY='quran:github-config';
   let ghConfig=readData(CFG_KEY,{owner:'',repo:'',token:'',auto:false});
@@ -534,7 +531,7 @@
   $('pageIn').addEventListener('focus', e => e.target.select());
   $('btnMenu').onclick = () => {
     const open = panel.classList.toggle('open');
-    if (open) { renderLog(); renderStats(); protectStorage(); }
+    if (open) { renderLog(); renderStats(); }
   };
 
   // ---------- tap to show / hide the toolbar ----------
