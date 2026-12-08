@@ -105,6 +105,18 @@
   .backup-label{display:block;font-size:13px;margin:9px 0;color:var(--fg)}
   .backup-label input:not([type=checkbox]){display:block;width:100%;margin-top:4px;padding:9px;background:#fff;color:#222;border:1px solid #aaa;border-radius:6px}
   .backup-actions{display:flex;gap:5px;flex-wrap:wrap}.backup-actions button{padding:9px;border:0;border-radius:6px;background:#69b7e6;color:#102530}
+  .stat-chart{display:flex;align-items:flex-end;gap:2px;width:100%;height:110px;padding:3px 0 20px;border-bottom:1px solid #ffffff55;margin:8px 0 20px}
+  .stat-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;position:relative;padding:0;border:0;background:none;color:var(--fg);font:inherit;cursor:pointer}
+  .stat-number{font-size:9px;height:12px;line-height:12px}.stat-bar{width:80%;min-height:2px;flex-shrink:0;background:#69b7e6;border-radius:3px 3px 0 0}
+  .stat-label{position:absolute;top:100%;font-size:9px;line-height:16px;white-space:nowrap;opacity:.85}
+  .stat-chart.weeks{gap:1px}.stat-chart.weeks .stat-label{left:0;font-size:9px}
+  .stat-chart.hours{gap:1px}.stat-chart.hours .stat-label{font-size:8px}
+  .stat-col.selected .stat-bar{background:#ffca70}.stat-chart.filtered .stat-col:not(.selected) .stat-bar{opacity:.3}
+  .stat-col:focus-visible{outline:2px solid white}.backup-details{margin:16px 0;border-top:1px solid #ffffff33;border-bottom:1px solid #ffffff33;padding-bottom:8px}
+  .backup-details summary{list-style:none;cursor:pointer;padding:12px 0;display:flex;justify-content:space-between;font-weight:600}
+  .backup-details summary::-webkit-details-marker{display:none}.backup-details[open] .arrow{transform:rotate(90deg)}
+  #clearFilters{padding:6px 10px;background:#ffffff22;border:1px solid #ffffff55;border-radius:7px;color:var(--fg)}
+  #clearFilters[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -115,25 +127,22 @@
 </div>
 
 <div id="panel">
-  <p>Swipe right for the next page, swipe left for the previous page. Tap the page to show or hide the toolbar. Your last page and scroll position are saved automatically. Works fully offline.</p>
-  <h3><span>Milestones</span><button id="logClear">Clear</button></h3>
-  <ul id="log"></ul>
-  <h3>Reading activity</h3>
-  <p class="meta">Forward page turns per week (not unique pages or verified reading).</p>
-  <div id="weekSummary" class="stats-summary"></div>
-  <div id="weekChart" class="week-chart" aria-label="Weekly page-turn chart"></div>
-  <p class="meta">Milestones reached per week</p>
-  <div id="milestoneChart" class="week-chart" aria-label="Weekly milestone chart"></div>
-  <h3>GitHub backup</h3>
-  <p class="meta">Use a separate <b>private</b> backup repository. Token stays on this device and is never included in the backup.</p>
-  <label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
-  <label class="backup-label">Backup repository <input id="ghRepo" autocomplete="off" placeholder="quran-reader-backup"></label>
-  <label class="backup-label">Fine-grained token <input id="ghToken" type="password" autocomplete="off" placeholder="Contents: read/write"></label>
-  <label class="backup-label"><input type="checkbox" id="ghAuto"> Automatic backup (on app activity, debounced)</label>
-  <div class="backup-actions"><button id="ghSave">Save settings</button><button id="ghNow">Back up now</button><button id="ghRestore">Restore</button></div>
-  <p class="meta" id="ghStatus" role="status"></p>
-  <p class="meta" id="storLbl"></p>
-  <p class="ver" id="verLbl"></p>
+<h3>Milestones per week</h3><div id="weekSummary" class="stats-summary"></div>
+<div id="milestoneChart" class="stat-chart weeks"></div>
+<h3>Milestones by day</h3><div id="dayChart" class="stat-chart days"></div>
+<h3>Milestones by hour</h3><div id="hourChart" class="stat-chart hours"></div>
+<p class="meta" id="statsFilter">Tap a bar to filter the graphs and log.</p>
+<button id="clearFilters" type="button" hidden>Clear filters</button>
+<h3><span>Milestone log</span><button id="logClear">Clear</button></h3><ul id="log"></ul>
+<details class="backup-details"><summary>GitHub backup <span class="arrow">▸</span></summary>
+<p class="meta">Use a private backup repository. Your token stays on this device.</p>
+<label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
+<label class="backup-label">Backup repository <input id="ghRepo" autocomplete="off" placeholder="app-backups"></label>
+<label class="backup-label">Fine-grained token <input id="ghToken" type="password" autocomplete="off" placeholder="Contents: read/write"></label>
+<label class="backup-label"><input type="checkbox" id="ghAuto"> Automatic backup</label>
+<div class="backup-actions"><button id="ghSave">Save settings</button><button id="ghNow">Back up now</button><button id="ghRestore">Restore</button></div>
+<p class="meta" id="ghStatus" role="status"></p></details>
+<p class="ver" id="verLbl"></p>
 </div>
 
 <div id="scroller"><div id="stage"><div class="pg" id="pg"></div></div></div>
@@ -155,7 +164,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // Keep this the same as VERSION in sw.js every time you publish an update.
-  const APP_VERSION = 'v9-native';
+  const APP_VERSION = 'v11';
   $('verLbl').textContent = 'Version ' + APP_VERSION;
 
   const DOC_ID = 'quran_pages_1-604';
@@ -219,19 +228,7 @@
 
   const setMsg = m => { $('loadMsg').textContent = m; };
 
-  // ---------- protect offline storage ----------
-  // Asks Android not to clear the saved copy of this app when the phone is short on space.
-  async function protectStorage() {
-    const lbl = $('storLbl');
-    try {
-      if (!(navigator.storage && navigator.storage.persist)) { lbl.textContent = ''; return; }
-      let ok = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      if (!ok) ok = await navigator.storage.persist();
-      lbl.textContent = ok ? 'Offline storage: protected ✓' : 'Offline storage: not protected';
-    } catch (e) { lbl.textContent = ''; }
-  }
-  protectStorage();
-
+  const statsFilters={week:null,day:null,hour:null};
   // ---------- milestone log ----------
   let log = [];
   try { log = readData(LOG_KEY, []); } catch (e) {}
@@ -248,13 +245,14 @@
   function renderLog() {
     const ul = $('log');
     ul.textContent = '';
-    if (!log.length) {
+    const visible=log.filter(it=>matchesFilters(it));
+    if (!visible.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'Nothing yet. An entry is added each time you reach a page ending in 0 or 5.';
+      li.textContent = log.length ? 'No milestones match the filters.' : 'Nothing yet. An entry is added each time you reach a page ending in 0 or 5.';
       ul.appendChild(li);
     } else {
-      log.forEach(it => {
+      visible.forEach(it => {
         const li = document.createElement('li');
         const b = document.createElement('b'); b.textContent = 'Page ' + it.p;
         const s = document.createElement('span'); s.textContent = fmtTime(it.t);
@@ -269,38 +267,53 @@
     log.unshift({ p: p, t: Date.now() });                 // newest first
     if (log.length > MILESTONE_MAX) log.length = MILESTONE_MAX;
     writeData(LOG_KEY, log); scheduleBackup();
-    renderLog();
+    renderLog(); renderStats();
   }
   $('logClear').onclick = () => {
     if (!confirm('Clear the milestone log?')) return;
     log = [];
     removeData(LOG_KEY); scheduleBackup();
-    renderLog();
+    renderLog(); renderStats();
   };
   renderLog();
 
   // Weekly charts: local calendar weeks, Monday to Sunday.
   function monday(ts) { const d=new Date(ts);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d; }
-  function renderBars(id, values, labels) {
-    const root=$(id);root.textContent='';const max=Math.max(1,...values);
-    values.forEach((v,i)=>{const col=document.createElement('div');col.className='week-col';
-      const num=document.createElement('span');num.className='week-val';num.textContent=v;
-      const bar=document.createElement('div');bar.className='week-bar';bar.style.height=(v ? Math.max(4,v/max*74):2)+'px';
-      const lab=document.createElement('span');lab.className='week-label';lab.textContent=labels[i];
-      col.append(num,bar,lab);root.append(col);
+  const dayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const weekKey=ts=>{const d=monday(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+  const dayKey=ts=>(new Date(ts).getDay()+6)%7;
+  const hourKey=ts=>new Date(ts).getHours();
+  function matchesFilters(it,except){
+    return (except==='week'||statsFilters.week===null||weekKey(it.t)===statsFilters.week)
+      &&(except==='day'||statsFilters.day===null||dayKey(it.t)===statsFilters.day)
+      &&(except==='hour'||statsFilters.hour===null||hourKey(it.t)===statsFilters.hour);
+  }
+  function renderChart(id,items,type){
+    const root=$(id);root.replaceChildren();const max=Math.max(1,...items.map(x=>x.count));
+    root.classList.toggle('filtered',statsFilters[type]!==null);
+    items.forEach(x=>{const btn=document.createElement('button');btn.type='button';btn.className='stat-col';
+      btn.classList.toggle('selected',statsFilters[type]===x.id);btn.setAttribute('aria-pressed',String(statsFilters[type]===x.id));
+      btn.setAttribute('aria-label',x.title+': '+x.count+' milestones');btn.title=x.title+' · '+x.count+' milestones';
+      const n=document.createElement('span');n.className='stat-number';n.textContent=x.count||'';
+      const bar=document.createElement('span');bar.className='stat-bar';bar.style.height=(x.count?Math.max(3,Math.round(57*x.count/max)):2)+'px';
+      const label=document.createElement('span');label.className='stat-label';label.textContent=x.label;
+      btn.append(n,bar,label);btn.onclick=()=>{statsFilters[type]=statsFilters[type]===x.id?null:x.id;renderStats();renderLog();};root.append(btn);
     });
   }
-  function renderStats() {
-    const now=monday(Date.now());const starts=Array.from({length:8},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-(7-i)*7);return d;});
-    const values=starts.map((start,i)=>Object.entries(daily).reduce((sum,[date,n])=>{
-      const t=new Date(date+'T12:00:00');const end=new Date(start);end.setDate(end.getDate()+7);
-      return sum+(t>=start && t<end ? (Number(n)||0):0);
-    },0));
-    const milestones=starts.map(start=>{const end=new Date(start);end.setDate(end.getDate()+7);return log.filter(x=>x.t>=start.getTime() && x.t<end.getTime()).length;});
-    const labels=starts.map(d=>String(d.getDate())+'/'+String(d.getMonth()+1));
-    renderBars('weekChart',values,labels);renderBars('milestoneChart',milestones,labels);
-    $('weekSummary').textContent='This week: '+values[7]+' forward page turns · '+milestones[7]+' milestones';
+  function renderStats(){
+    const first=monday(Date.now());first.setDate(first.getDate()-19*7);
+    const entries=log.filter(it=>it.t>=first.getTime()&&it.t<=Date.now());
+    const starts=Array.from({length:20},(_,i)=>{const d=new Date(first);d.setDate(d.getDate()+i*7);return d;});
+    const weeks=starts.map((d,i)=>({id:weekKey(d.getTime()),label:(i===0||d.getMonth()!==starts[i-1].getMonth())?d.toLocaleDateString([],{month:'short'}):'',title:'Week of '+d.toLocaleDateString(),count:entries.filter(it=>weekKey(it.t)===weekKey(d.getTime())&&matchesFilters(it,'week')).length}));
+    const days=dayNames.map((name,i)=>({id:i,label:name,title:name,count:entries.filter(it=>dayKey(it.t)===i&&matchesFilters(it,'day')).length}));
+    const hours=Array.from({length:24},(_,i)=>({id:i,label:i%3===0?String(i).padStart(2,'0'):'',title:i+':00',count:entries.filter(it=>hourKey(it.t)===i&&matchesFilters(it,'hour')).length}));
+    renderChart('milestoneChart',weeks,'week');renderChart('dayChart',days,'day');renderChart('hourChart',hours,'hour');
+    const filtered=Object.values(statsFilters).some(v=>v!==null);
+    $('weekSummary').textContent=entries.filter(it=>matchesFilters(it)).length+' milestones'+(filtered?' matching filters':' over the last 20 weeks');
+    $('statsFilter').textContent=filtered?'Filters active. Tap a selected bar to deselect.':'Tap a bar to filter the graphs and log.';
+    $('clearFilters').hidden=!filtered;
   }
+  $('clearFilters').onclick=()=>{statsFilters.week=null;statsFilters.day=null;statsFilters.hour=null;renderStats();renderLog();};
   const CFG_KEY='quran:github-config';
   let ghConfig=readData(CFG_KEY,{owner:'',repo:'',token:'',auto:false});
   let backupTimer=null, backupBusy=false;
