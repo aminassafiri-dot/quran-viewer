@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Quran – Pages 1–604</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#1f1f1f">
+  <meta name="theme-color" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Quran">
@@ -32,10 +32,15 @@
   
     /* Menu panel */
     #brand{appearance:none;border:0;background:transparent!important;color:var(--fg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 8px!important;min-width:0;cursor:pointer;text-align:left}
-    #brand strong{font-size:18px;line-height:20px;font-weight:700;white-space:nowrap}
+    #brand strong{font-size:16px;line-height:20px;font-weight:700;white-space:nowrap}
     #brand small{font-size:10px;line-height:13px;opacity:.7;white-space:nowrap}
     #btnMenu{margin-left:auto;flex-shrink:0}
-    #pageBox{flex:0 1 auto;min-width:0;margin-left:auto;margin-right:2px}
+    #pageBox{position:absolute;left:50%;transform:translateX(-50%);flex:none;margin:0;z-index:1}
+    #brand{position:relative;z-index:2}
+    #btnMenu{position:relative;z-index:2}
+    /* Maintain a dark backdrop behind Android's transparent status bar even when the toolbar hides. */
+    body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#000;z-index:21;pointer-events:none}
+    @media(max-width:370px){#brand strong{font-size:14px}#brand small{font-size:9px}#brand{padding-left:2px!important;padding-right:2px!important}#pageIn{width:48px}}
     #panel{position:fixed;z-index:19;top:0;left:0;right:0;bottom:0;width:100%;max-width:none;margin:0;
       height:100vh;height:100dvh;max-height:none;overflow-y:auto;overscroll-behavior:contain;
       background:#1f1f1f;color:var(--fg);border:0;border-radius:0;
