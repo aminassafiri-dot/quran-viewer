@@ -172,7 +172,7 @@
     <span>Update available – tap to update</span>
     <button id="updX" aria-label="Dismiss">✕</button>
   </div>
-  
+
   <div id="loading"><div class="spin"></div><div id="loadMsg">Loading viewer…</div></div>
   
   <script src="pdf.min.js"></script>
@@ -182,8 +182,8 @@
     const $ = id => document.getElementById(id);
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
-    // Keep this the same as VERSION in sw.js every time you publish an update.
-    const APP_VERSION = 'v15';
+    // App display version; no service worker update dependency.
+    const APP_VERSION = 'v16';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
@@ -497,7 +497,7 @@
   
         // Visually crop the PDF's printed page-number band on every page.
         // Keep the original PDF and canvas untouched; crop the displayed viewport only.
-        const cropTop = Math.min(75, Math.max(0, Math.floor(e.vp.height) - 1)); // fixed 75 CSS-pixel top crop, independent of page height
+        const cropTop = Math.min(70, Math.max(0, Math.floor(e.vp.height) - 1)); // fixed 70 CSS-pixel top crop, independent of page height
         e.canvas.style.top = -cropTop + 'px';
         tl.style.top = -cropTop + 'px';
         resetPageStyle();
@@ -722,14 +722,13 @@
       if (!waiting) { location.reload(); return; }
       updating = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
-      setTimeout(() => { if (!reloaded) { reloaded = true; location.reload(); } }, 4000);   // safety net
+      setTimeout(() => { if (!reloaded) { reloaded = true; location.reload(); } }, 4000);
     }
     $('update').onclick = applyUpdate;
     $('updX').onclick = e => { e.stopPropagation(); $('update').classList.remove('show'); };
-  
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!updating || reloaded) return;       // ignore the first-install takeover
+        if (!updating || reloaded) return;
         reloaded = true;
         location.reload();
       });
@@ -744,7 +743,6 @@
           });
         });
       }).catch(e => console.warn('SW', e));
-      // look for a new version each time the app comes back to the front
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && swReg) swReg.update().catch(() => {});
       });
