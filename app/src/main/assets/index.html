@@ -73,7 +73,8 @@
       touch-action:pan-y}
     #stage{display:flex;justify-content:center;width:100%;background:var(--bg)}
     .pg{position:relative;margin:0 auto;background:#fff;will-change:transform}
-    .pg canvas{display:block}
+    .pg{overflow:hidden}
+    .pg canvas{display:block;position:absolute;left:0;top:0}
   
     /* Swipe feedback: page follows the finger, then snaps back or slides away */
     .pg.dragging{transition:none;box-shadow:0 0 14px #0003}
@@ -182,7 +183,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // Keep this the same as VERSION in sw.js every time you publish an update.
-    const APP_VERSION = 'v13';
+    const APP_VERSION = 'v15';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
@@ -494,11 +495,16 @@
         tl.style.width = Math.floor(e.vp.width) + 'px';
         tl.style.height = Math.floor(e.vp.height) + 'px';
   
+        // Visually crop the PDF's printed page-number band on every page.
+        // Keep the original PDF and canvas untouched; crop the displayed viewport only.
+        const cropTop = Math.min(75, Math.max(0, Math.floor(e.vp.height) - 1)); // fixed 75 CSS-pixel top crop, independent of page height
+        e.canvas.style.top = -cropTop + 'px';
+        tl.style.top = -cropTop + 'px';
         resetPageStyle();
         pgEl.className = 'pg';
         pgEl.replaceChildren(e.canvas, tl);
         pgEl.style.width = Math.floor(e.vp.width) + 'px';
-        pgEl.style.height = Math.floor(e.vp.height) + 'px';
+        pgEl.style.height = (Math.floor(e.vp.height) - cropTop) + 'px';
         if (opts.enter) {
           void pgEl.offsetWidth;
           const cls = 'in-' + opts.enter;
