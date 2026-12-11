@@ -24,7 +24,8 @@
       padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
       display:flex;align-items:center;gap:6px;background:var(--bar);color:var(--fg);
       transition:transform .2s ease}
-    #bar.hidden{transform:translateY(-100%)}
+    #bar.hidden{transform:translateY(calc(-1 * var(--bar-h)))}
+    #bar.hidden #pageBox{visibility:hidden}
     #bar button{appearance:none;border:0;background:#ffffff1a;color:var(--fg);height:36px;min-width:40px;padding:0 10px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer}
     #bar button:active{background:#ffffff40}
     #pageBox{flex:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;white-space:nowrap;margin-right:0} /* page navigation sits beside the title */
@@ -32,14 +33,14 @@
   
     /* Menu panel */
     #brand{appearance:none;border:0;background:transparent!important;color:var(--fg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 8px!important;min-width:0;cursor:pointer;text-align:left}
-    #brand strong{font-size:16px;line-height:20px;font-weight:700;white-space:nowrap}
+    #brand strong{font-size:14px;line-height:20px;font-weight:700;white-space:nowrap}
     #brand small{font-size:10px;line-height:13px;opacity:.7;white-space:nowrap}
     #btnMenu{margin-left:auto;flex-shrink:0}
-    #pageBox{position:absolute;left:50%;transform:translateX(-50%);flex:none;margin:0;z-index:1}
+    #pageBox{position:fixed;top:calc(env(safe-area-inset-top) + (var(--bar-h) - 36px)/2);left:50vw;transform:translateX(-50%);width:max-content;flex:none;margin:0;z-index:1}
     #brand{position:relative;z-index:2}
     #btnMenu{position:relative;z-index:2}
     /* Maintain a dark backdrop behind Android's transparent status bar even when the toolbar hides. */
-    body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#000;z-index:21;pointer-events:none}
+    html::before{content:"";position:fixed;top:0;left:0;right:0;height:max(env(safe-area-inset-top),24px);background:#000;z-index:19;pointer-events:none}
     @media(max-width:370px){#brand strong{font-size:14px}#brand small{font-size:9px}#brand{padding-left:2px!important;padding-right:2px!important}#pageIn{width:48px}}
     #panel{position:fixed;z-index:19;top:0;left:0;right:0;bottom:0;width:100%;max-width:none;margin:0;
       height:100vh;height:100dvh;max-height:none;overflow-y:auto;overscroll-behavior:contain;
@@ -181,7 +182,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // Keep this the same as VERSION in sw.js every time you publish an update.
-    const APP_VERSION = 'v11';
+    const APP_VERSION = 'v12';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
