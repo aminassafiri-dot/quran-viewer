@@ -25,7 +25,7 @@
       display:flex;align-items:center;gap:6px;background:var(--bar);color:var(--fg);
       transition:transform .2s ease}
     #bar.hidden{transform:translateY(calc(-1 * var(--bar-h)))}
-    #bar.hidden #pageBox{visibility:hidden}
+    #bar.hidden #pageBox, #bar.hidden #brand, #bar.hidden #btnMenu{visibility:hidden;pointer-events:none}
     #bar button{appearance:none;border:0;background:#ffffff1a;color:var(--fg);height:36px;min-width:40px;padding:0 10px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer}
     #bar button:active{background:#ffffff40}
     #pageBox{flex:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;white-space:nowrap;margin-right:0} /* page navigation sits beside the title */
@@ -33,7 +33,7 @@
   
     /* Menu panel */
     #brand{appearance:none;border:0;background:transparent!important;color:var(--fg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 8px!important;min-width:0;cursor:pointer;text-align:left}
-    #brand strong{font-size:14px;line-height:20px;font-weight:700;white-space:nowrap}
+    #brand strong{font-size:15px;line-height:20px;font-weight:700;white-space:nowrap}
     #brand small{font-size:10px;line-height:13px;opacity:.7;white-space:nowrap}
     #btnMenu{margin-left:auto;flex-shrink:0}
     #pageBox{position:fixed;top:calc(env(safe-area-inset-top) + (var(--bar-h) - 36px)/2);left:50vw;transform:translateX(-50%);width:max-content;flex:none;margin:0;z-index:1}
@@ -151,8 +151,8 @@
   <h3>Milestones per week</h3>
   <div id="milestoneChart" class="stat-chart weeks"></div>
   <h3>Milestones by day</h3><div id="dayChart" class="stat-chart days"></div>
-  <h3>Milestones by hour</h3><div id="hourChart" class="stat-chart hours"></div>
-  <h3><span>Milestone log</span></h3><ul id="log"></ul>
+  <h3>Time of day</h3><div id="hourChart" class="stat-chart hours"></div>
+  <h3><span>Milestone log</span></h3><ul id="log"></ul><p class="meta" style="font-size:11px;opacity:.65;margin-top:8px">A milestone is defined as reading 5 pages</p>
   <details class="backup-details"><summary><span>GitHub sync (autobackup)<small id="ghLast">Last backup: Never</small></span><span class="arrow">▸</span></summary>
   <div class="backup-pair"><label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
   <label class="backup-label">Backup repo <input id="ghRepo" autocomplete="off" placeholder="app-backups"></label></div>
@@ -182,7 +182,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // Keep this the same as VERSION in sw.js every time you publish an update.
-    const APP_VERSION = 'v12';
+    const APP_VERSION = 'v13';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
