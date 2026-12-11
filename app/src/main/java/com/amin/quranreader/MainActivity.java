@@ -38,6 +38,9 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         cachedHtml = new File(getFilesDir(), "reader-updated.html");
         web = new WebView(this);
+        // Hide Android's native scrollbars; HTML draws its own reading-progress indicator.
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
         setContentView(web);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
