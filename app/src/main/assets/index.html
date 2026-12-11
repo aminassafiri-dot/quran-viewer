@@ -71,6 +71,10 @@
     #scroller{position:fixed;inset:0;background:var(--bg);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:none;
       padding:calc(var(--bar-h) + env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       touch-action:pan-y}
+    /* Persistent reading-progress indicator, independent of Android scrollbar auto-hide. */
+    #readingTrack{position:fixed;z-index:11;right:2px;top:calc(env(safe-area-inset-top) + var(--bar-h) + 8px);bottom:calc(env(safe-area-inset-bottom) + 12px);width:7px;border-radius:8px;background:#00000014;pointer-events:none;transition:opacity .15s}
+    #readingThumb{position:absolute;top:0;right:0;width:7px;min-height:24px;border-radius:8px;background:#666a70bb;box-shadow:0 0 0 1px #ffffff77}
+    body:has(#panel.open) #readingTrack{opacity:0}
     #stage{display:flex;justify-content:center;width:100%;background:var(--bg)}
     .pg{position:relative;margin:0 auto;background:#fff;will-change:transform}
     .pg{overflow:hidden}
@@ -165,6 +169,7 @@
   </div>
   
   <div id="scroller"><div id="stage"><div class="pg" id="pg"></div></div></div>
+  <div id="readingTrack" aria-hidden="true"><div id="readingThumb"></div></div>
   <div id="hint" aria-hidden="true"></div>
   <div id="busy"></div>
   
@@ -183,7 +188,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // App display version; no service worker update dependency.
-    const APP_VERSION = 'v16';
+    const APP_VERSION = 'v17';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
@@ -505,6 +510,7 @@
         pgEl.replaceChildren(e.canvas, tl);
         pgEl.style.width = Math.floor(e.vp.width) + 'px';
         pgEl.style.height = (Math.floor(e.vp.height) - cropTop) + 'px';
+        requestAnimationFrame(() => { if (typeof updateReadingIndicator === 'function') updateReadingIndicator(); });
         if (opts.enter) {
           void pgEl.offsetWidth;
           const cls = 'in-' + opts.enter;
@@ -686,6 +692,17 @@
       else if (e.key === 'End' && e.ctrlKey) go(TOTAL);
     });
   
+    // ---------- persistent page-position indicator ----------
+    const readingTrack = $('readingTrack'), readingThumb = $('readingThumb');
+    function updateReadingIndicator(){
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const trackHeight = readingTrack.clientHeight;
+      const thumbHeight = maxScroll ? Math.min(trackHeight, Math.max(24, trackHeight * scroller.clientHeight / scroller.scrollHeight)) : trackHeight;
+      readingThumb.style.height = thumbHeight + 'px';
+      readingThumb.style.transform = 'translateY(' + (maxScroll ? (scroller.scrollTop / maxScroll) * (trackHeight - thumbHeight) : 0) + 'px)';
+    }
+    scroller.addEventListener('scroll', updateReadingIndicator, {passive:true});
+    window.addEventListener('resize', updateReadingIndicator);
     // ---------- auto-hide toolbar on scroll & remember scroll position ----------
     let lastTop = 0, saveT = null;
     scroller.addEventListener('scroll', () => {
@@ -753,6 +770,7 @@
     updateUI();
     await show(st.page, { keepFrac: st.sy || 0 });
     lastTop = scroller.scrollTop;
+    updateReadingIndicator();
   })();
   </script>
   </body>
