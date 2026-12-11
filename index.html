@@ -1,635 +1,755 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<title>Quran – Pages 1–604</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f1f1f">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Quran">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<style>
-  /* --bg is the colour behind the pages. It matches the page colour so nothing dark flashes while swiping. */
-  :root{--bar-h:48px;--bg:#ffffff;--bar:#1f1f1f;--fg:#f2f2f2;--accent:#4aa3ff}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  /* overscroll-behavior:none switches off pull-down-to-refresh and the bounce/glow at the edges */
-  html,body{margin:0;height:100%;background:var(--bg);color:#222;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:pan-y;overscroll-behavior:none}
-
-  /* Toolbar */
-  #bar{position:fixed;top:0;left:0;right:0;z-index:20;height:calc(var(--bar-h) + env(safe-area-inset-top));
-    padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
-    display:flex;align-items:center;gap:6px;background:var(--bar);color:var(--fg);
-    transition:transform .2s ease}
-  #bar.hidden{transform:translateY(-100%)}
-  #bar button{appearance:none;border:0;background:#ffffff1a;color:var(--fg);height:36px;min-width:40px;padding:0 10px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer}
-  #bar button:active{background:#ffffff40}
-  #pageBox{flex:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;white-space:nowrap;margin-right:46px} /* margin balances the menu button so the page number stays centred */
-  #pageIn{width:58px;height:34px;border-radius:8px;border:1px solid #ffffff40;background:#00000040;color:var(--fg);font-size:16px;text-align:center}
-
-  /* Menu panel */
-  #panel{position:fixed;z-index:19;top:calc(var(--bar-h) + env(safe-area-inset-top));left:8px;right:8px;max-width:420px;margin:0 auto;
-    max-height:calc(100vh - var(--bar-h) - env(safe-area-inset-top) - 24px);max-height:calc(100dvh - var(--bar-h) - env(safe-area-inset-top) - 24px);overflow-y:auto;overscroll-behavior:contain;
-    background:#1f1f1f;color:var(--fg);border:1px solid #ffffff22;border-radius:12px;padding:14px;display:none;box-shadow:0 8px 30px #0008}
-  #panel.open{display:block}
-  #panel p{margin:0 0 10px;font-size:13px;opacity:.75;line-height:1.45}
-  #panel .meta{margin:10px 0 4px;font-size:12px;opacity:.7}
-  #panel .ver{margin:0;font-size:12px;opacity:.85;font-weight:600}
-  #panel h3{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
-  #logClear{appearance:none;border:0;background:#ffffff1a;color:var(--fg);border-radius:6px;font-size:11px;padding:4px 9px;cursor:pointer;text-transform:none;letter-spacing:0}
-  #logClear:active{background:#ffffff40}
-  #log{list-style:none;margin:0;padding:0;max-height:200px;overflow-y:auto;overscroll-behavior:contain;border-radius:8px;background:#ffffff0d}
-  #log li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;font-size:13px;border-bottom:1px solid #ffffff12}
-  #log li:last-child{border-bottom:0}
-  #log li b{font-weight:600}
-  #log li span{opacity:.65;font-size:12px;white-space:nowrap}
-  #log li.empty{display:block;opacity:.6;font-size:12px;line-height:1.4}
-
-  /* Page area: vertical scroll only, no pinch/double-tap zoom, no pull-to-refresh, always fit width */
-  #scroller{position:fixed;inset:0;background:var(--bg);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:none;
-    padding:calc(var(--bar-h) + env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    touch-action:pan-y}
-  #stage{display:flex;justify-content:center;width:100%;background:var(--bg)}
-  .pg{position:relative;margin:0 auto;background:#fff;will-change:transform}
-  .pg canvas{display:block}
-
-  /* Swipe feedback: page follows the finger, then snaps back or slides away */
-  .pg.dragging{transition:none;box-shadow:0 0 14px #0003}
-  .pg.snap{transition:transform .22s cubic-bezier(.2,.8,.3,1),opacity .22s ease}
-  .pg.exit{transition:transform .16s ease-in,opacity .16s ease-in}
-  .pg.in-l{animation:inl .24s ease-out}
-  .pg.in-r{animation:inr .24s ease-out}
-  @keyframes inl{from{transform:translateX(-48px);opacity:0}to{transform:none;opacity:1}}
-  @keyframes inr{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
-  @media (prefers-reduced-motion:reduce){.pg.in-l,.pg.in-r{animation:none}.pg.snap,.pg.exit{transition:none}}
-
-  /* Hint shown on the edge revealed by the drag */
-  #hint{position:fixed;top:50%;z-index:12;transform:translateY(-50%);min-width:96px;padding:10px 14px;border-radius:14px;
-    background:#1f1f1ff2;border:1px solid #ffffff33;color:var(--fg);text-align:center;font-size:12px;line-height:1.35;
-    opacity:0;pointer-events:none;box-shadow:0 4px 16px #0006;transition:background .12s,color .12s}
-  #hint b{display:block;font-size:19px;margin-top:2px}
-  #hint .arrow{display:block;font-size:22px;line-height:1;margin-bottom:2px}
-  #hint.ready{background:var(--accent);color:#001a33;border-color:transparent}
-  #hint.end{background:#3a2a1ff2;border-color:#ffb34766}
-
-  /* "Update available" banner */
-  #update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;display:none;align-items:center;gap:6px;
-    max-width:calc(100% - 24px);padding:6px 6px 6px 16px;border-radius:999px;background:var(--accent);color:#001a33;font-size:14px;font-weight:600;
-    box-shadow:0 6px 20px #0006;cursor:pointer;white-space:nowrap}
-  #update.show{display:flex}
-  #update button{appearance:none;border:0;background:#001a3322;color:#001a33;border-radius:999px;height:30px;min-width:30px;padding:0 10px;font-size:14px;font-weight:700;cursor:pointer}
-
-  /* Selectable text layer (invisible text on top of canvas) */
-  .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-size-adjust:none;-webkit-text-size-adjust:none;
-    transform-origin:0 0;z-index:1;--scale-round-x:1px;--scale-round-y:1px}
-  .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
-  .textLayer ::selection{background:#2a7fff55}
-  .textLayer br::selection{background:transparent}
-  .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none}
-
-  /* Loading overlay (white, so there is no dark-to-light flash at start-up) */
-  #loading{position:fixed;inset:0;z-index:50;background:#fff;color:#444;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:15px;text-align:center;padding:24px}
-  #loading.done{display:none}
-  .spin{width:34px;height:34px;border:3px solid #00000020;border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  #busy{position:fixed;z-index:15;top:calc(var(--bar-h) + env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);width:26px;height:26px;border:3px solid #00000030;border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;display:none;background:#fff8}
-  #busy.on{display:block}
-</style>
-</head>
-<body>
-
-<div id="bar">
-  <button id="btnMenu" aria-label="Menu">☰</button>
-  <div id="pageBox"><input id="pageIn" type="number" inputmode="numeric" min="1" value="1" aria-label="Page number"><span id="pageTot">/ 604</span></div>
-</div>
-
-<div id="panel">
-  <p>Swipe right for the next page, swipe left for the previous page. Tap the page to show or hide the toolbar. Your last page and scroll position are saved automatically. Works fully offline.</p>
-  <h3><span>Milestones</span><button id="logClear">Clear</button></h3>
-  <ul id="log"></ul>
-  <p class="meta" id="storLbl"></p>
+  <!DOCTYPE html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Quran – Pages 1–604</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Quran">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    /* --bg is the colour behind the pages. It matches the page colour so nothing dark flashes while swiping. */
+    :root{--bar-h:48px;--bg:#ffffff;--bar:#1f1f1f;--fg:#f2f2f2;--accent:#4aa3ff}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    /* overscroll-behavior:none switches off pull-down-to-refresh and the bounce/glow at the edges */
+    html,body{margin:0;height:100%;background:var(--bg);color:#222;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:pan-y;overscroll-behavior:none}
+  
+    /* Toolbar */
+    #bar{position:fixed;top:0;left:0;right:0;z-index:20;height:calc(var(--bar-h) + env(safe-area-inset-top));
+      padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
+      display:flex;align-items:center;gap:6px;background:var(--bar);color:var(--fg);
+      transition:transform .2s ease}
+    #bar.hidden{transform:translateY(-100%)}
+    #bar button{appearance:none;border:0;background:#ffffff1a;color:var(--fg);height:36px;min-width:40px;padding:0 10px;border-radius:8px;font-size:18px;line-height:1;cursor:pointer}
+    #bar button:active{background:#ffffff40}
+    #pageBox{flex:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;white-space:nowrap;margin-right:0} /* page navigation sits beside the title */
+    #pageIn{width:58px;height:34px;border-radius:8px;border:1px solid #ffffff40;background:#00000040;color:var(--fg);font-size:16px;text-align:center}
+  
+    /* Menu panel */
+    #brand{appearance:none;border:0;background:transparent!important;color:var(--fg);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:0 8px!important;min-width:0;cursor:pointer;text-align:left}
+    #brand strong{font-size:16px;line-height:20px;font-weight:700;white-space:nowrap}
+    #brand small{font-size:10px;line-height:13px;opacity:.7;white-space:nowrap}
+    #btnMenu{margin-left:auto;flex-shrink:0}
+    #pageBox{position:absolute;left:50%;transform:translateX(-50%);flex:none;margin:0;z-index:1}
+    #brand{position:relative;z-index:2}
+    #btnMenu{position:relative;z-index:2}
+    /* Maintain a dark backdrop behind Android's transparent status bar even when the toolbar hides. */
+    body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:#000;z-index:21;pointer-events:none}
+    @media(max-width:370px){#brand strong{font-size:14px}#brand small{font-size:9px}#brand{padding-left:2px!important;padding-right:2px!important}#pageIn{width:48px}}
+    #panel{position:fixed;z-index:19;top:0;left:0;right:0;bottom:0;width:100%;max-width:none;margin:0;
+      height:100vh;height:100dvh;max-height:none;overflow-y:auto;overscroll-behavior:contain;
+      background:#1f1f1f;color:var(--fg);border:0;border-radius:0;
+      padding:calc(var(--bar-h) + env(safe-area-inset-top) + 14px) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:none;box-shadow:none;
+      -webkit-user-select:none;user-select:none}
+    #panel.open{display:block}
+    #panel input:not([type=checkbox]){-webkit-user-select:text;user-select:text}
+    #panel .menu-intro{position:relative;min-height:34px;padding:2px 105px 12px 0;display:flex;align-items:flex-start}
+    #panel .menu-intro p{margin:0;font-size:12px;opacity:.75}
+    #clearFilters{position:absolute;right:0;top:0;white-space:nowrap}
+    .backup-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+    .backup-pair .backup-label{min-width:0;white-space:nowrap;font-size:12px}
+    .backup-pair input{min-width:0}
+    #ghLast{display:block;font-size:12px;opacity:.7;margin-top:3px;font-weight:400}
+    #panel p{margin:0 0 10px;font-size:13px;opacity:.75;line-height:1.45}
+    #panel .meta{margin:10px 0 4px;font-size:12px;opacity:.7}
+    #panel .ver{margin:0;font-size:12px;opacity:.85;font-weight:600}
+    #panel h3{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.75}
+    #log{list-style:none;margin:0;padding:0;max-height:200px;overflow-y:auto;overscroll-behavior:contain;border-radius:8px;background:#ffffff0d}
+    #log li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;font-size:13px;border-bottom:1px solid #ffffff12}
+    #log li:last-child{border-bottom:0}
+    #log li b{font-weight:600}
+    #log li span{opacity:.65;font-size:12px;white-space:nowrap}
+    #log li.empty{display:block;opacity:.6;font-size:12px;line-height:1.4}
+  
+    /* Page area: vertical scroll only, no pinch/double-tap zoom, no pull-to-refresh, always fit width */
+    #scroller{position:fixed;inset:0;background:var(--bg);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:none;
+      padding:calc(var(--bar-h) + env(safe-area-inset-top)) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      touch-action:pan-y}
+    #stage{display:flex;justify-content:center;width:100%;background:var(--bg)}
+    .pg{position:relative;margin:0 auto;background:#fff;will-change:transform}
+    .pg canvas{display:block}
+  
+    /* Swipe feedback: page follows the finger, then snaps back or slides away */
+    .pg.dragging{transition:none;box-shadow:0 0 14px #0003}
+    .pg.snap{transition:transform .22s cubic-bezier(.2,.8,.3,1),opacity .22s ease}
+    .pg.exit{transition:transform .16s ease-in,opacity .16s ease-in}
+    .pg.in-l{animation:inl .24s ease-out}
+    .pg.in-r{animation:inr .24s ease-out}
+    @keyframes inl{from{transform:translateX(-48px);opacity:0}to{transform:none;opacity:1}}
+    @keyframes inr{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
+    @media (prefers-reduced-motion:reduce){.pg.in-l,.pg.in-r{animation:none}.pg.snap,.pg.exit{transition:none}}
+  
+    /* Hint shown on the edge revealed by the drag */
+    #hint{position:fixed;top:50%;z-index:12;transform:translateY(-50%);min-width:96px;padding:10px 14px;border-radius:14px;
+      background:#1f1f1ff2;border:1px solid #ffffff33;color:var(--fg);text-align:center;font-size:12px;line-height:1.35;
+      opacity:0;pointer-events:none;box-shadow:0 4px 16px #0006;transition:background .12s,color .12s}
+    #hint b{display:block;font-size:19px;margin-top:2px}
+    #hint .arrow{display:block;font-size:22px;line-height:1;margin-bottom:2px}
+    #hint.ready{background:var(--accent);color:#001a33;border-color:transparent}
+    #hint.end{background:#3a2a1ff2;border-color:#ffb34766}
+  
+    /* "Update available" banner */
+    #update{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;display:none;align-items:center;gap:6px;
+      max-width:calc(100% - 24px);padding:6px 6px 6px 16px;border-radius:999px;background:var(--accent);color:#001a33;font-size:14px;font-weight:600;
+      box-shadow:0 6px 20px #0006;cursor:pointer;white-space:nowrap}
+    #update.show{display:flex}
+    #update button{appearance:none;border:0;background:#001a3322;color:#001a33;border-radius:999px;height:30px;min-width:30px;padding:0 10px;font-size:14px;font-weight:700;cursor:pointer}
+  
+    /* Selectable text layer (invisible text on top of canvas) */
+    .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-size-adjust:none;-webkit-text-size-adjust:none;
+      transform-origin:0 0;z-index:1;--scale-round-x:1px;--scale-round-y:1px}
+    .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
+    .textLayer ::selection{background:#2a7fff55}
+    .textLayer br::selection{background:transparent}
+    .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none}
+  
+    /* Loading overlay (white, so there is no dark-to-light flash at start-up) */
+    #loading{position:fixed;inset:0;z-index:50;background:#fff;color:#444;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:15px;text-align:center;padding:24px}
+    #loading.done{display:none}
+    .spin{width:34px;height:34px;border:3px solid #00000020;border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
+    @keyframes sp{to{transform:rotate(360deg)}}
+    #busy{position:fixed;z-index:15;top:calc(var(--bar-h) + env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);width:26px;height:26px;border:3px solid #00000030;border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;display:none;background:#fff8}
+    #busy.on{display:block}
+    .stats-summary{font-size:13px;margin:8px 0;color:var(--fg)}
+    .week-chart{display:flex;align-items:end;gap:6px;height:122px;padding:10px 2px 18px;border-bottom:1px solid #ffffff55;margin-bottom:15px}
+    .week-col{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:end;flex-direction:column;position:relative;gap:3px}
+    .week-bar{background:#69b7e6;border-radius:4px 4px 0 0;width:75%;min-height:2px}
+    .week-val{font-size:11px;color:var(--fg)}.week-label{position:absolute;bottom:-18px;font-size:10px;white-space:nowrap;color:var(--fg)}
+    .backup-label{display:block;font-size:13px;margin:9px 0;color:var(--fg)}
+    .backup-label input:not([type=checkbox]){display:block;width:100%;margin-top:4px;padding:9px;background:#fff;color:#222;border:1px solid #aaa;border-radius:6px}
+    .backup-actions{display:flex;gap:5px;flex-wrap:wrap}.backup-actions button{padding:9px;border:0;border-radius:6px;background:#69b7e6;color:#102530}
+    .stat-chart{display:flex;align-items:flex-end;gap:2px;width:100%;height:110px;padding:3px 0 20px;border-bottom:1px solid #ffffff55;margin:8px 0 20px}
+    .stat-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;position:relative;padding:0;border:0;background:none;color:var(--fg);font:inherit;cursor:pointer}
+    .stat-number{font-size:9px;height:12px;line-height:12px}.stat-bar{width:80%;min-height:2px;flex-shrink:0;background:#69b7e6;border-radius:3px 3px 0 0}
+    .stat-label{position:absolute;top:100%;font-size:9px;line-height:16px;white-space:nowrap;opacity:.85}
+    .stat-chart.weeks{gap:1px}.stat-chart.weeks .stat-label{left:0;font-size:9px}
+    .stat-chart.hours{gap:1px}.stat-chart.hours .stat-label{font-size:8px}
+    .stat-col.selected .stat-bar{background:#ffca70}.stat-chart.filtered .stat-col:not(.selected) .stat-bar{opacity:.3}
+    .stat-col:focus-visible{outline:2px solid white}.backup-details{margin:16px 0;border-top:1px solid #ffffff33;border-bottom:1px solid #ffffff33;padding-bottom:8px}
+    .backup-details summary{list-style:none;cursor:pointer;padding:12px 0;display:flex;justify-content:space-between;font-weight:600}
+    .backup-details summary::-webkit-details-marker{display:none}.backup-details[open] .arrow{transform:rotate(90deg)}
+    #clearFilters{padding:6px 10px;background:#ffffff22;border:1px solid #ffffff55;border-radius:7px;color:var(--fg)}
+    #clearFilters[hidden]{display:none}
+  </style>
+  </head>
+  <body>
+  
+  <div id="bar">
+    <button id="brand" type="button" aria-label="Word by Word, close menu"><strong>Word by Word</strong><small>Quran Reader</small></button>
+    <div id="pageBox"><input id="pageIn" type="number" inputmode="numeric" min="1" value="1" aria-label="Page number"><span id="pageTot">/ 604</span></div>
+    <button id="btnMenu" type="button" aria-label="Toggle menu" aria-expanded="false">☰</button>
+  </div>
+  
+  <div id="panel">
+  <div class="menu-intro"><p id="statsFilter">Tap a bar to filter the graphs and log</p><button id="clearFilters" type="button" hidden>Clear filters</button></div>
+  <h3>Milestones per week</h3>
+  <div id="milestoneChart" class="stat-chart weeks"></div>
+  <h3>Milestones by day</h3><div id="dayChart" class="stat-chart days"></div>
+  <h3>Milestones by hour</h3><div id="hourChart" class="stat-chart hours"></div>
+  <h3><span>Milestone log</span></h3><ul id="log"></ul>
+  <details class="backup-details"><summary><span>GitHub sync (autobackup)<small id="ghLast">Last backup: Never</small></span><span class="arrow">▸</span></summary>
+  <div class="backup-pair"><label class="backup-label">GitHub owner <input id="ghOwner" autocomplete="off" placeholder="username"></label>
+  <label class="backup-label">Backup repo <input id="ghRepo" autocomplete="off" placeholder="app-backups"></label></div>
+  <label class="backup-label">Token (stays on this device) <input id="ghToken" type="password" autocomplete="off" placeholder="Contents: read/write"></label>
+  <label class="backup-label"><input type="checkbox" id="ghAuto"> Automatic backup</label>
+  <div class="backup-actions"><button id="ghSave">Save settings</button><button id="ghNow">Back up now</button><button id="ghRestore">Restore</button></div>
+  <p class="meta" id="ghStatus" role="status"></p></details>
   <p class="ver" id="verLbl"></p>
-</div>
-
-<div id="scroller"><div id="stage"><div class="pg" id="pg"></div></div></div>
-<div id="hint" aria-hidden="true"></div>
-<div id="busy"></div>
-
-<div id="update" role="button" aria-label="Update available. Tap to update.">
-  <span>Update available – tap to update</span>
-  <button id="updX" aria-label="Dismiss">✕</button>
-</div>
-
-<div id="loading"><div class="spin"></div><div id="loadMsg">Loading viewer…</div></div>
-
-<script src="pdf.min.js"></script>
-<script>
-(async function () {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-  // Keep this the same as VERSION in sw.js every time you publish an update.
-  const APP_VERSION = 'v8';
-  $('verLbl').textContent = 'Version ' + APP_VERSION;
-
-  const DOC_ID = 'quran_pages_1-604';
-  const KEY = 'offlinePdfViewer:' + DOC_ID;
-  const LOG_KEY = 'offlinePdfViewer:milestones';
-  const MAX_PIXELS = 15500000;          // stay under mobile canvas limit (~16.7M)
-  const SWIPE_MIN = 60;                 // drag distance (px) needed to turn the page
-  const DRAG_FOLLOW = 0.85;             // how closely the page follows the finger (1 = exactly)
-  const DRAG_EDGE = 0.25;               // resistance when there is no page in that direction
-  const EXIT_MS = 160;                  // slide-out time; the new page waits for this so there is no jump
-  const PRELOAD_DELAY = 250;            // wait after a page appears before drawing its neighbours
-  const MILESTONE_EVERY = 5;            // log pages ending in 0 or 5
-  const MILESTONE_MAX = 100;            // keep the most recent 100 entries
-  const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 2);   // preload one page only
-
-  // ---------- state & persistence ----------
-  // Zoom is fixed (always fit width) and swipe is always Arabic-book style (swipe right = next page).
-  const st = { page: 1, sy: 0, hideBar: false };
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if (saved.page) st.page = saved.page;
-    if (saved.sy != null) st.sy = saved.sy;
-    st.hideBar = !!saved.hideBar;
-  } catch (e) {}
-  const hm = /[#&]p=(\d+)/.exec(location.hash);
-  if (hm) st.page = parseInt(hm[1], 10);
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
-    try { history.replaceState(null, '', '#p=' + st.page); } catch (e) {}
-  }
-
-  const bar = $('bar'), panel = $('panel');
-  bar.classList.toggle('hidden', st.hideBar);
-
-  // Block pinch-zoom and double-tap zoom everywhere
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
-    document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
-  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-  document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
-
-  const setMsg = m => { $('loadMsg').textContent = m; };
-
-  // ---------- protect offline storage ----------
-  // Asks Android not to clear the saved copy of this app when the phone is short on space.
-  async function protectStorage() {
-    const lbl = $('storLbl');
+  </div>
+  
+  <div id="scroller"><div id="stage"><div class="pg" id="pg"></div></div></div>
+  <div id="hint" aria-hidden="true"></div>
+  <div id="busy"></div>
+  
+  <div id="update" role="button" aria-label="Update available. Tap to update.">
+    <span>Update available – tap to update</span>
+    <button id="updX" aria-label="Dismiss">✕</button>
+  </div>
+  
+  <div id="loading"><div class="spin"></div><div id="loadMsg">Loading viewer…</div></div>
+  
+  <script src="pdf.min.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+  
+    // Keep this the same as VERSION in sw.js every time you publish an update.
+    const APP_VERSION = 'v11';
+    $('verLbl').textContent = 'Version ' + APP_VERSION;
+  
+    const DOC_ID = 'quran_pages_1-604';
+    const KEY = 'offlinePdfViewer:' + DOC_ID;
+    const LOG_KEY = 'offlinePdfViewer:milestones';
+    const MAX_PIXELS = 15500000;          // stay under mobile canvas limit (~16.7M)
+    const SWIPE_MIN = 60;                 // drag distance (px) needed to turn the page
+    const DRAG_FOLLOW = 0.85;             // how closely the page follows the finger (1 = exactly)
+    const DRAG_EDGE = 0.25;               // resistance when there is no page in that direction
+    const EXIT_MS = 160;                  // slide-out time; the new page waits for this so there is no jump
+    const PRELOAD_DELAY = 250;            // wait after a page appears before drawing its neighbours
+    const MILESTONE_EVERY = 5;            // log pages ending in 0 or 5
+    const MILESTONE_MAX = 1000;            // keep the most recent 100 entries
+    const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 2);   // preload one page only
+  
+    // In the APK the Android bridge is authoritative; Chrome storage is a web-only fallback.
+    const nativeStore = !!(window.QuranNative && typeof QuranNative.read === 'function');
+    function readData(k, fallback) {
+      try { const raw = nativeStore ? QuranNative.read(k) : localStorage.getItem(k); return raw == null ? fallback : JSON.parse(raw); }
+      catch(e) { return fallback; }
+    }
+    function writeData(k, value) {
+      try { if (nativeStore) QuranNative.write(k, JSON.stringify(value)); else localStorage.setItem(k, JSON.stringify(value)); }
+      catch(e) { console.error('Save failed',e); }
+    }
+    function removeData(k) { if (nativeStore) QuranNative.remove(k); else localStorage.removeItem(k); }
+    const ACT_KEY = 'quran:daily-v1';
+    let daily = readData(ACT_KEY, {});
+    if (!daily || typeof daily !== 'object' || Array.isArray(daily)) daily = {};
+    const localDay = ts => { const d=new Date(ts); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
+    function recordForwardPage(from,to) {
+      // Counts forward page turns, not verified unique pages read or time spent reading.
+      if (to !== from+1) return;
+      const day=localDay(Date.now()); daily[day]=(daily[day]||0)+1;
+      writeData(ACT_KEY,daily); scheduleBackup();
+    }
+    // ---------- state & persistence ----------
+    // Zoom is fixed (always fit width) and swipe is always Arabic-book style (swipe right = next page).
+    const st = { page: 1, sy: 0, hideBar: false };
     try {
-      if (!(navigator.storage && navigator.storage.persist)) { lbl.textContent = ''; return; }
-      let ok = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      if (!ok) ok = await navigator.storage.persist();
-      lbl.textContent = ok ? 'Offline storage: protected ✓' : 'Offline storage: not protected';
-    } catch (e) { lbl.textContent = ''; }
-  }
-  protectStorage();
-
-  // ---------- milestone log ----------
-  let log = [];
-  try { log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) {}
-  if (!Array.isArray(log)) log = [];
-
-  function fmtTime(ts) {
-    const d = new Date(ts), now = new Date();
-    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    if (d.toDateString() === now.toDateString()) return 'Today, ' + t;
-    const y = new Date(now); y.setDate(now.getDate() - 1);
-    if (d.toDateString() === y.toDateString()) return 'Yesterday, ' + t;
-    return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + t;
-  }
-  function renderLog() {
-    const ul = $('log');
-    ul.textContent = '';
-    if (!log.length) {
-      const li = document.createElement('li');
-      li.className = 'empty';
-      li.textContent = 'Nothing yet. An entry is added each time you reach a page ending in 0 or 5.';
-      ul.appendChild(li);
-    } else {
-      log.forEach(it => {
+      const saved = readData(KEY, {});
+      if (saved.page) st.page = saved.page;
+      if (saved.sy != null) st.sy = saved.sy;
+      st.hideBar = !!saved.hideBar;
+    } catch (e) {}
+    const hm = /[#&]p=(\d+)/.exec(location.hash);
+    if (hm) st.page = parseInt(hm[1], 10);
+    function save() {
+      writeData(KEY, st); scheduleBackup();
+      try { history.replaceState(null, '', '#p=' + st.page); } catch (e) {}
+    }
+  
+    const bar = $('bar'), panel = $('panel');
+    bar.classList.toggle('hidden', st.hideBar);
+  
+    // Block pinch-zoom and double-tap zoom everywhere
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
+      document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+  
+    const setMsg = m => { $('loadMsg').textContent = m; };
+  
+    const statsFilters={week:null,day:null,hour:null};
+    // ---------- milestone log ----------
+    let log = [];
+    try { log = readData(LOG_KEY, []); } catch (e) {}
+    if (!Array.isArray(log)) log = [];
+  
+    function fmtTime(ts) {
+      const d = new Date(ts), now = new Date();
+      const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (d.toDateString() === now.toDateString()) return 'Today, ' + t;
+      const y = new Date(now); y.setDate(now.getDate() - 1);
+      if (d.toDateString() === y.toDateString()) return 'Yesterday, ' + t;
+      return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + t;
+    }
+    function renderLog() {
+      const ul = $('log');
+      ul.textContent = '';
+      const visible=log.filter(it=>matchesFilters(it));
+      if (!visible.length) {
         const li = document.createElement('li');
-        const b = document.createElement('b'); b.textContent = 'Page ' + it.p;
-        const s = document.createElement('span'); s.textContent = fmtTime(it.t);
-        li.append(b, s);
+        li.className = 'empty';
+        li.textContent = log.length ? 'No milestones match the filters.' : 'Nothing yet. An entry is added each time you reach a page ending in 0 or 5.';
         ul.appendChild(li);
-      });
-    }
-    $('logClear').style.display = log.length ? '' : 'none';
-  }
-  function addMilestone(p) {
-    if (log[0] && log[0].p === p) return;                 // don't repeat the same page back-to-back
-    log.unshift({ p: p, t: Date.now() });                 // newest first
-    if (log.length > MILESTONE_MAX) log.length = MILESTONE_MAX;
-    try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) {}
-    renderLog();
-  }
-  $('logClear').onclick = () => {
-    if (!confirm('Clear the milestone log?')) return;
-    log = [];
-    try { localStorage.removeItem(LOG_KEY); } catch (e) {}
-    renderLog();
-  };
-  renderLog();
-
-  // ---------- load PDF engine and document ----------
-  let pdfjsLib, pdf;
-  try {
-    setMsg('Preparing viewer…');
-    pdfjsLib = globalThis.pdfjsLib;
-    if (!pdfjsLib) throw new Error('PDF engine failed to load');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-    let worker = null;
-    try { worker = new pdfjsLib.PDFWorker({ port: new Worker('pdf.worker.min.js') }); } catch (e) { console.warn('Worker unavailable, using fallback', e); }
-
-    setMsg('Loading document… (first time only, about 6 MB)');
-    const resp = await fetch('quran_pages_1-604.pdf');
-    if (!resp.ok) throw new Error('Could not load the PDF (' + resp.status + ')');
-    const params = { data: new Uint8Array(await resp.arrayBuffer()), isEvalSupported: false };
-    if (worker) params.worker = worker;
-    pdf = await pdfjsLib.getDocument(params).promise;
-  } catch (err) {
-    console.error(err);
-    $('loading').innerHTML = '<div>Sorry, the viewer could not start.<br><small>' + (err && err.message || err) + '</small></div>';
-    return;
-  }
-
-  const TOTAL = pdf.numPages;
-  const clamp = n => Math.max(1, Math.min(TOTAL, n | 0));
-  st.page = clamp(st.page || 1);
-  $('pageTot').textContent = '/ ' + TOTAL;
-  $('pageIn').max = TOTAL;
-
-  // ---------- rendering (always fit width) with neighbour-page preloading ----------
-  const scroller = $('scroller'), pgEl = $('pg');
-  let token = 0, suppressUntil = 0, exitUntil = 0, preloadTimer = null;
-  let drag = null;   // swipe state, defined here so the preloader can wait while a swipe is in progress
-
-  // cache of drawn pages: "page@width" -> { n, w, done, cancelled, task, canvas, page, vp, scale, promise }
-  const cache = new Map();
-  const cssWidth = () => Math.max(200, Math.floor(scroller.clientWidth));
-  const cancelErr = () => { const e = new Error('cancelled'); e.name = 'RenderingCancelledException'; return e; };
-
-  function getRendered(n, w) {
-    const key = n + '@' + w;
-    const hit = cache.get(key);
-    if (hit) return hit.promise;
-    const e = { n, w, done: false, cancelled: false, task: null, canvas: null };
-    e.promise = (async () => {
-      const page = await pdf.getPage(n);
-      if (e.cancelled) throw cancelErr();
-      const base = page.getViewport({ scale: 1 });
-      const scale = w / base.width;
-      const vp = page.getViewport({ scale });
-      let os = Math.min(window.devicePixelRatio || 1, 3);
-      os = Math.max(0.5, Math.min(os, Math.sqrt(MAX_PIXELS / (vp.width * vp.height))));
-      const cv = document.createElement('canvas');
-      cv.width = Math.floor(vp.width * os);
-      cv.height = Math.floor(vp.height * os);
-      cv.style.width = Math.floor(vp.width) + 'px';
-      cv.style.height = Math.floor(vp.height) + 'px';
-      e.task = page.render({
-        canvas: cv,
-        canvasContext: cv.getContext('2d'),
-        viewport: vp,
-        transform: os !== 1 ? [os, 0, 0, os, 0, 0] : null
-      });
-      await e.task.promise;
-      if (e.cancelled) throw cancelErr();
-      e.page = page; e.vp = vp; e.scale = scale; e.canvas = cv; e.done = true;
-      return e;
-    })();
-    e.promise.catch(() => { if (cache.get(key) === e) cache.delete(key); });   // failed or cancelled: forget it
-    cache.set(key, e);
-    return e.promise;
-  }
-
-  // When a page is requested: stop unfinished background drawing for other pages, forget other widths
-  function dropStale(n, w) {
-    for (const [key, e] of cache) {
-      if (e.w !== w) { e.cancelled = true; try { e.task && e.task.cancel(); } catch (x) {} cache.delete(key); }
-      else if (!e.done && e.n !== n) { e.cancelled = true; try { e.task && e.task.cancel(); } catch (x) {} cache.delete(key); }
-    }
-  }
-  // After a page is on screen: keep only it and its two neighbours, free the rest
-  function evict(n, w) {
-    for (const [key, e] of cache) {
-      if (e.done && (e.w !== w || Math.abs(e.n - n) > 1)) {
-        cache.delete(key);
-        try { e.canvas.width = 0; e.canvas.height = 0; } catch (x) {}
+      } else {
+        visible.forEach(it => {
+          const li = document.createElement('li');
+          const b = document.createElement('b'); b.textContent = 'Page ' + it.p;
+          const s = document.createElement('span'); s.textContent = fmtTime(it.t);
+          li.append(b, s);
+          ul.appendChild(li);
+        });
       }
     }
-  }
-  function schedulePreload(n, w, my) {
-    clearTimeout(preloadTimer);
-    preloadTimer = setTimeout(async () => {
-      const order = LOW_MEMORY ? [n + 1] : [n + 1, n - 1];   // next page first: that is the usual direction
-      for (const m of order) {
-        if (m < 1 || m > TOTAL) continue;
-        while (drag && drag.mode === 'h') await sleep(150);  // don't compete with a swipe in progress
-        if (my !== token) return;
-        try { await getRendered(m, w); } catch (x) {}
-        if (my !== token) return;
-      }
-    }, PRELOAD_DELAY);
-  }
-
-  function resetPageStyle() {
-    pgEl.classList.remove('dragging', 'snap', 'exit');
-    pgEl.style.transform = '';
-    pgEl.style.opacity = '';
-  }
-
-  // opts.enter: 'l' = new page slides in from the left, 'r' = from the right
-  // opts.nav: true when the reader moved to this page (used for the milestone log)
-  async function show(n, opts) {
-    opts = opts || {};
-    n = clamp(n);
-    const my = ++token;
-    const w = cssWidth();
-    dropStale(n, w);
-    const have = cache.get(n + '@' + w);
-    if (!have || !have.done) $('busy').classList.add('on');
+    function addMilestone(p) {
+      if (log[0] && log[0].p === p) return;                 // don't repeat the same page back-to-back
+      log.unshift({ p: p, t: Date.now() });                 // newest first
+      if (log.length > MILESTONE_MAX) log.length = MILESTONE_MAX;
+      writeData(LOG_KEY, log); scheduleBackup();
+      renderLog(); renderStats();
+    }
+    renderLog();
+    // Weekly charts: local calendar weeks, Monday to Sunday.
+    function monday(ts) { const d=new Date(ts);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d; }
+    const dayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const weekKey=ts=>{const d=monday(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();};
+    const dayKey=ts=>(new Date(ts).getDay()+6)%7;
+    const hourKey=ts=>new Date(ts).getHours();
+    function matchesFilters(it,except){
+      return (except==='week'||statsFilters.week===null||weekKey(it.t)===statsFilters.week)
+        &&(except==='day'||statsFilters.day===null||dayKey(it.t)===statsFilters.day)
+        &&(except==='hour'||statsFilters.hour===null||hourKey(it.t)===statsFilters.hour);
+    }
+    function renderChart(id,items,type){
+      const root=$(id);root.replaceChildren();const max=Math.max(1,...items.map(x=>x.count));
+      root.classList.toggle('filtered',statsFilters[type]!==null);
+      items.forEach(x=>{const btn=document.createElement('button');btn.type='button';btn.className='stat-col';
+        btn.classList.toggle('selected',statsFilters[type]===x.id);btn.setAttribute('aria-pressed',String(statsFilters[type]===x.id));
+        btn.setAttribute('aria-label',x.title+': '+x.count+' milestones');btn.title=x.title+' · '+x.count+' milestones';
+        const n=document.createElement('span');n.className='stat-number';n.textContent=x.count||'';
+        const bar=document.createElement('span');bar.className='stat-bar';bar.style.height=(x.count?Math.max(3,Math.round(57*x.count/max)):2)+'px';
+        const label=document.createElement('span');label.className='stat-label';label.textContent=x.label;
+        btn.append(n,bar,label);btn.onclick=()=>{statsFilters[type]=statsFilters[type]===x.id?null:x.id;renderStats();renderLog();};root.append(btn);
+      });
+    }
+    function renderStats(){
+      const first=monday(Date.now());first.setDate(first.getDate()-19*7);
+      const entries=log.filter(it=>it.t>=first.getTime()&&it.t<=Date.now());
+      const starts=Array.from({length:20},(_,i)=>{const d=new Date(first);d.setDate(d.getDate()+i*7);return d;});
+      const weeks=starts.map((d,i)=>({id:weekKey(d.getTime()),label:(i===0||d.getMonth()!==starts[i-1].getMonth())?d.toLocaleDateString([],{month:'short'}):'',title:'Week of '+d.toLocaleDateString(),count:entries.filter(it=>weekKey(it.t)===weekKey(d.getTime())&&matchesFilters(it,'week')).length}));
+      const days=dayNames.map((name,i)=>({id:i,label:name,title:name,count:entries.filter(it=>dayKey(it.t)===i&&matchesFilters(it,'day')).length}));
+      const hours=Array.from({length:24},(_,i)=>({id:i,label:i%3===0?String(i).padStart(2,'0'):'',title:i+':00',count:entries.filter(it=>hourKey(it.t)===i&&matchesFilters(it,'hour')).length}));
+      renderChart('milestoneChart',weeks,'week');renderChart('dayChart',days,'day');renderChart('hourChart',hours,'hour');
+      const filtered=Object.values(statsFilters).some(v=>v!==null);
+      $('statsFilter').textContent='Tap a bar to filter the graphs and log';
+      $('clearFilters').hidden=!filtered;
+    }
+    $('clearFilters').onclick=()=>{statsFilters.week=null;statsFilters.day=null;statsFilters.hour=null;renderStats();renderLog();};
+    const LAST_BACKUP_KEY='quran:github-last-backup';
+    function renderLastBackup(){const value=readData(LAST_BACKUP_KEY,null);$('ghLast').textContent='Last backup: '+(value?new Date(value).toLocaleString():'Never');}
+    renderLastBackup();
+    const CFG_KEY='quran:github-config';
+    let ghConfig=readData(CFG_KEY,{owner:'',repo:'',token:'',auto:false});
+    let backupTimer=null, backupBusy=false;
+    function scheduleBackup(){ if (!ghConfig.auto || !ghConfig.token || backupBusy) return;
+      clearTimeout(backupTimer);backupTimer=setTimeout(()=>{ githubBackup().catch(()=>{}); },12000); }
+    function backupPayload(){return {format:'quran-reader-backup',version:1,exportedAt:new Date().toISOString(),state:st,log:log,daily:daily};}
+    function utf8base64(str){const bytes=new TextEncoder().encode(str);let bin='';for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin);}
+    function decodeBase64(str){const bin=atob(str.replace(/\s/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
+    function githubDetails(){const {owner,repo,token}=ghConfig;
+      if(!/^[a-zA-Z0-9-]{1,39}$/.test(owner)||!/^[a-zA-Z0-9._-]{1,100}$/.test(repo)||!token)throw Error('Enter owner, repository and token, then save settings.');
+      return {url:'https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo)+'/contents/backup.json',token};}
+    async function ghRequest(method,url,token,body){const res=await fetch(url,{method,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+      if(res.status===404)return {missing:true};const data=await res.json().catch(()=>({}));if(!res.ok)throw Error('GitHub '+res.status+': '+(data.message||'Request failed'));return data;}
+    function status(text){$('ghStatus').textContent=text;}
+    async function githubBackup(){if(backupBusy)return;backupBusy=true;clearTimeout(backupTimer);status('Backing up…');
+      try{const {url,token}=githubDetails();const existing=await ghRequest('GET',url,token);
+        const content=utf8base64(JSON.stringify(backupPayload(),null,2));
+        const body={message:'Quran Reader progress backup',content,...(!existing.missing?{sha:existing.sha}:{})};
+        await ghRequest('PUT',url,token,body);const backedUpAt=new Date();writeData(LAST_BACKUP_KEY,backedUpAt.toISOString());renderLastBackup();status('Backup successful: '+backedUpAt.toLocaleString());
+      }catch(e){status('Backup failed: '+e.message);throw e;}finally{backupBusy=false;}}
+    $('ghOwner').value=ghConfig.owner||'';$('ghRepo').value=ghConfig.repo||'';$('ghToken').value=ghConfig.token||'';$('ghAuto').checked=!!ghConfig.auto;
+    $('ghSave').onclick=()=>{ghConfig={owner:$('ghOwner').value.trim(),repo:$('ghRepo').value.trim(),token:$('ghToken').value.trim(),auto:$('ghAuto').checked};writeData(CFG_KEY,ghConfig);status('Settings saved on this device.');scheduleBackup();};
+    $('ghNow').onclick=()=>githubBackup().catch(()=>{});
+    $('ghRestore').onclick=async()=>{try{const {url,token}=githubDetails();status('Fetching backup…');const obj=await ghRequest('GET',url,token);if(obj.missing)throw Error('No backup.json in this repository.');
+      const data=JSON.parse(decodeBase64(obj.content));if(data.format!=='quran-reader-backup'||data.version!==1||!data.state||!Array.isArray(data.log)||!data.daily||typeof data.daily!=='object')throw Error('Backup file is invalid.');
+      if(!confirm('Replace ALL local reading progress, milestones and statistics with this GitHub backup?')){status('Restore cancelled.');return;}
+      writeData(KEY,data.state);writeData(LOG_KEY,data.log);writeData(ACT_KEY,data.daily);status('Restore complete. Reloading…');location.hash='';location.reload();
+    }catch(e){status('Restore failed: '+e.message);}};
+    renderStats();
+    // Do not back up the token. Settings remain device-local.
+  
+    // ---------- load PDF engine and document ----------
+    let pdfjsLib, pdf;
     try {
-      const e = await getRendered(n, w);
-      if (my !== token) return;
-
-      // let the old page finish sliding out before the new one appears
-      const wait = exitUntil - Date.now();
-      if (opts.enter && wait > 0) {
-        await sleep(wait);
-        if (my !== token) return;
-      }
-
-      // text layer (selectable text)
-      const tl = document.createElement('div');
-      tl.className = 'textLayer';
-      tl.style.setProperty('--scale-factor', e.scale);
-      tl.style.setProperty('--total-scale-factor', e.scale);
-      tl.style.width = Math.floor(e.vp.width) + 'px';
-      tl.style.height = Math.floor(e.vp.height) + 'px';
-
-      resetPageStyle();
-      pgEl.className = 'pg';
-      pgEl.replaceChildren(e.canvas, tl);
-      pgEl.style.width = Math.floor(e.vp.width) + 'px';
-      pgEl.style.height = Math.floor(e.vp.height) + 'px';
-      if (opts.enter) {
-        void pgEl.offsetWidth;
-        const cls = 'in-' + opts.enter;
-        pgEl.classList.add(cls);
-        setTimeout(() => pgEl.classList.remove(cls), 300);
-      }
-
-      // scroll position (programmatic scrolls must not auto-hide the toolbar)
-      suppressUntil = Date.now() + 400;
-      if (!st.hideBar) bar.classList.remove('hidden');
-      if (opts.keepFrac != null) scroller.scrollTop = opts.keepFrac * pgEl.offsetHeight;
-      else if (opts.top) scroller.scrollTop = 0;
-
-      st.page = n; updateUI(); save();
-      if (opts.nav && n % MILESTONE_EVERY === 0) addMilestone(n);
-      $('busy').classList.remove('on');
-      $('loading').classList.add('done');
-
-      evict(n, w);
-      schedulePreload(n, w, my);
-
-      try {
-        const textLayer = new pdfjsLib.TextLayer({
-          textContentSource: e.page.streamTextContent(),
-          container: tl,
-          viewport: e.vp
-        });
-        await textLayer.render();
-      } catch (x) { /* text layer is optional */ }
+      setMsg('Preparing viewer…');
+      pdfjsLib = globalThis.pdfjsLib;
+      if (!pdfjsLib) throw new Error('PDF engine failed to load');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+      let worker = null;
+      try { worker = new pdfjsLib.PDFWorker({ port: new Worker('pdf.worker.min.js') }); } catch (e) { console.warn('Worker unavailable, using fallback', e); }
+  
+      setMsg('Loading document… (first time only, about 6 MB)');
+      const resp = await fetch('quran_pages_1-604.pdf');
+      if (!resp.ok) throw new Error('Could not load the PDF (' + resp.status + ')');
+      const params = { data: new Uint8Array(await resp.arrayBuffer()), isEvalSupported: false };
+      if (worker) params.worker = worker;
+      pdf = await pdfjsLib.getDocument(params).promise;
     } catch (err) {
-      if (err && err.name === 'RenderingCancelledException') return;
       console.error(err);
-      resetPageStyle();
-      $('busy').classList.remove('on');
-      $('loading').classList.add('done');
+      $('loading').innerHTML = '<div>Sorry, the viewer could not start.<br><small>' + (err && err.message || err) + '</small></div>';
+      return;
     }
-  }
-
-  // ---------- navigation (Arabic book style) ----------
-  // Next page enters from the left, previous page enters from the right.
-  function go(n, enter) {
-    n = clamp(n);
-    if (n === st.page) return;
-    show(n, { enter: enter || null, top: true, nav: true });
-    if (!st.hideBar) bar.classList.remove('hidden');
-  }
-  const nextPage = () => go(st.page + 1, 'l');
-  const prevPage = () => go(st.page - 1, 'r');
-
-  function updateUI() {
-    $('pageIn').value = st.page;
-    document.title = 'Page ' + st.page + ' / ' + TOTAL;
-  }
-
-  $('pageIn').addEventListener('change', e => { go(parseInt(e.target.value, 10) || st.page); e.target.blur(); });
-  $('pageIn').addEventListener('focus', e => e.target.select());
-  $('btnMenu').onclick = () => {
-    const open = panel.classList.toggle('open');
-    if (open) { renderLog(); protectStorage(); }
-  };
-
-  // ---------- tap to show / hide the toolbar ----------
-  let tapIgnore = false;
-  scroller.addEventListener('pointerdown', () => {
-    tapIgnore = panel.classList.contains('open');       // a tap that only closes the menu should not also hide the toolbar
-    panel.classList.remove('open');
-  });
-  scroller.addEventListener('click', () => {
-    if (tapIgnore) { tapIgnore = false; return; }
-    if (window.getSelection && String(window.getSelection())) return;   // tapping while text is selected just clears it
-    const hide = !bar.classList.contains('hidden');
-    st.hideBar = hide;
-    bar.classList.toggle('hidden', hide);
-    if (hide) panel.classList.remove('open');
-    save();
-  });
-
-  // ---------- swipe with live visual feedback ----------
-  const hint = $('hint');   // drag = { x, y, mode: null | 'h' | 'v', ready } (declared above)
-
-  function hideHint() { hint.style.opacity = '0'; hint.classList.remove('ready', 'end'); }
-
-  function updateHint(dx, hasTarget, targetPage) {
-    const toRight = dx > 0;                       // dragging right reveals the left edge
-    hint.style.left = toRight ? '12px' : 'auto';
-    hint.style.right = toRight ? 'auto' : '12px';
-    const dist = Math.abs(dx);
-    const ready = hasTarget && dist >= SWIPE_MIN;
-    if (hasTarget) {
-      hint.innerHTML = '<span class="arrow">' + (toRight ? '›' : '‹') + '</span>' +
-        (toRight ? 'Next page' : 'Previous page') + '<b>' + targetPage + '</b>';
-    } else {
-      hint.innerHTML = toRight ? 'This is the<br>last page' : 'This is the<br>first page';
+  
+    const TOTAL = pdf.numPages;
+    const clamp = n => Math.max(1, Math.min(TOTAL, n | 0));
+    st.page = clamp(st.page || 1);
+    $('pageTot').textContent = '/ ' + TOTAL;
+    $('pageIn').max = TOTAL;
+  
+    // ---------- rendering (always fit width) with neighbour-page preloading ----------
+    const scroller = $('scroller'), pgEl = $('pg');
+    let token = 0, suppressUntil = 0, exitUntil = 0, preloadTimer = null;
+    let drag = null;   // swipe state, defined here so the preloader can wait while a swipe is in progress
+  
+    // cache of drawn pages: "page@width" -> { n, w, done, cancelled, task, canvas, page, vp, scale, promise }
+    const cache = new Map();
+    const cssWidth = () => Math.max(200, Math.floor(scroller.clientWidth));
+    const cancelErr = () => { const e = new Error('cancelled'); e.name = 'RenderingCancelledException'; return e; };
+  
+    function getRendered(n, w) {
+      const key = n + '@' + w;
+      const hit = cache.get(key);
+      if (hit) return hit.promise;
+      const e = { n, w, done: false, cancelled: false, task: null, canvas: null };
+      e.promise = (async () => {
+        const page = await pdf.getPage(n);
+        if (e.cancelled) throw cancelErr();
+        const base = page.getViewport({ scale: 1 });
+        const scale = w / base.width;
+        const vp = page.getViewport({ scale });
+        let os = Math.min(window.devicePixelRatio || 1, 3);
+        os = Math.max(0.5, Math.min(os, Math.sqrt(MAX_PIXELS / (vp.width * vp.height))));
+        const cv = document.createElement('canvas');
+        cv.width = Math.floor(vp.width * os);
+        cv.height = Math.floor(vp.height * os);
+        cv.style.width = Math.floor(vp.width) + 'px';
+        cv.style.height = Math.floor(vp.height) + 'px';
+        e.task = page.render({
+          canvas: cv,
+          canvasContext: cv.getContext('2d'),
+          viewport: vp,
+          transform: os !== 1 ? [os, 0, 0, os, 0, 0] : null
+        });
+        await e.task.promise;
+        if (e.cancelled) throw cancelErr();
+        e.page = page; e.vp = vp; e.scale = scale; e.canvas = cv; e.done = true;
+        return e;
+      })();
+      e.promise.catch(() => { if (cache.get(key) === e) cache.delete(key); });   // failed or cancelled: forget it
+      cache.set(key, e);
+      return e.promise;
     }
-    hint.classList.toggle('ready', ready);
-    hint.classList.toggle('end', !hasTarget);
-    hint.style.opacity = String(Math.min(1, dist / (SWIPE_MIN * 0.7)));
-    if (ready && !drag.ready && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
-    drag.ready = ready;
-  }
-
-  function snapBack() {
-    hideHint();
-    pgEl.classList.remove('dragging');
-    pgEl.classList.add('snap');
-    pgEl.style.transform = '';
-    pgEl.style.opacity = '';
-    setTimeout(() => pgEl.classList.remove('snap'), 260);
-  }
-
-  function commit(toRight) {
-    hideHint();
-    const w = scroller.clientWidth;
-    pgEl.classList.remove('dragging');
-    pgEl.classList.add('exit');
-    pgEl.style.transform = 'translateX(' + (toRight ? w : -w) + 'px)';
-    pgEl.style.opacity = '0';
-    exitUntil = Date.now() + EXIT_MS;
-    toRight ? nextPage() : prevPage();            // swipe right = next page
-  }
-
-  scroller.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) { drag = null; return; }
-    if (window.getSelection && String(window.getSelection())) { drag = null; return; }   // selecting text
-    const t = e.touches[0];
-    drag = { x: t.clientX, y: t.clientY, mode: null, ready: false };
-    pgEl.classList.remove('snap', 'exit');
-  }, { passive: true });
-
-  // Not passive on purpose: lets us cancel a downward pull at the top of the page (pull-to-refresh)
-  scroller.addEventListener('touchmove', e => {
-    if (!drag) return;
-    if (e.touches.length > 1) { if (drag.mode === 'h') snapBack(); drag = null; return; }
-    const t = e.touches[0];
-    const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
-    if (scroller.scrollTop <= 1 && dy > 0 && Math.abs(dy) >= Math.abs(dx) && e.cancelable) e.preventDefault();
-    if (!drag.mode) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
-      drag.mode = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'h' : 'v';   // horizontal swipe vs. normal scroll
-      if (drag.mode === 'h') {
-        pgEl.classList.remove('in-l', 'in-r');
-        pgEl.classList.add('dragging');
-        panel.classList.remove('open');
+  
+    // When a page is requested: stop unfinished background drawing for other pages, forget other widths
+    function dropStale(n, w) {
+      for (const [key, e] of cache) {
+        if (e.w !== w) { e.cancelled = true; try { e.task && e.task.cancel(); } catch (x) {} cache.delete(key); }
+        else if (!e.done && e.n !== n) { e.cancelled = true; try { e.task && e.task.cancel(); } catch (x) {} cache.delete(key); }
       }
     }
-    if (drag.mode !== 'h') return;
-    const target = st.page + (dx > 0 ? 1 : -1);
-    const has = target >= 1 && target <= TOTAL;
-    const tx = dx * (has ? DRAG_FOLLOW : DRAG_EDGE);
-    const w = Math.max(1, scroller.clientWidth);
-    pgEl.style.transform = 'translateX(' + tx + 'px)';
-    pgEl.style.opacity = String(1 - Math.min(Math.abs(tx) / w, 0.6) * 0.5);
-    updateHint(dx, has, target);
-  }, { passive: false });
-
-  scroller.addEventListener('touchend', e => {
-    if (!drag) return;
-    const s = drag; drag = null;
-    if (s.mode !== 'h') return;
-    if (e.touches.length) { snapBack(); return; }
-    const t = e.changedTouches[0];
-    const dx = t.clientX - s.x;
-    const target = st.page + (dx > 0 ? 1 : -1);
-    const has = target >= 1 && target <= TOTAL;
-    if (has && Math.abs(dx) >= SWIPE_MIN) commit(dx > 0);
-    else snapBack();                              // not far enough, or no page that way
-  }, { passive: true });
-
-  scroller.addEventListener('touchcancel', () => {
-    if (drag && drag.mode === 'h') snapBack();
-    drag = null;
-  }, { passive: true });
-
-  // ---------- keyboard ----------
-  document.addEventListener('keydown', e => {
-    if (e.target && e.target.tagName === 'INPUT') return;
-    if (e.key === 'ArrowLeft') nextPage();
-    else if (e.key === 'ArrowRight') prevPage();
-    else if (e.key === 'Home' && e.ctrlKey) go(1);
-    else if (e.key === 'End' && e.ctrlKey) go(TOTAL);
-  });
-
-  // ---------- auto-hide toolbar on scroll & remember scroll position ----------
-  let lastTop = 0, saveT = null;
-  scroller.addEventListener('scroll', () => {
-    const y = scroller.scrollTop;
-    if (Date.now() < suppressUntil) { lastTop = y; return; }
-    if (!st.hideBar) {                              // if you hid the toolbar by tapping, scrolling leaves it alone
-      if (y < 8 || y < lastTop - 8) bar.classList.remove('hidden');
-      else if (y > lastTop + 12) { bar.classList.add('hidden'); panel.classList.remove('open'); }
+    // After a page is on screen: keep only it and its two neighbours, free the rest
+    function evict(n, w) {
+      for (const [key, e] of cache) {
+        if (e.done && (e.w !== w || Math.abs(e.n - n) > 1)) {
+          cache.delete(key);
+          try { e.canvas.width = 0; e.canvas.height = 0; } catch (x) {}
+        }
+      }
     }
-    lastTop = y;
-    clearTimeout(saveT);
-    saveT = setTimeout(() => { st.sy = y / Math.max(1, pgEl.offsetHeight); save(); }, 400);
-  }, { passive: true });
-  const saveScroll = () => { st.sy = scroller.scrollTop / Math.max(1, pgEl.offsetHeight); save(); };
-  window.addEventListener('pagehide', saveScroll);
-
-  // ---------- re-fit when the width changes (rotation, resize) ----------
-  let lastW = scroller.clientWidth, rzT = null;
-  window.addEventListener('resize', () => {
-    clearTimeout(rzT);
-    rzT = setTimeout(() => {
+    function schedulePreload(n, w, my) {
+      clearTimeout(preloadTimer);
+      preloadTimer = setTimeout(async () => {
+        const order = LOW_MEMORY ? [n + 1] : [n + 1, n - 1];   // next page first: that is the usual direction
+        for (const m of order) {
+          if (m < 1 || m > TOTAL) continue;
+          while (drag && drag.mode === 'h') await sleep(150);  // don't compete with a swipe in progress
+          if (my !== token) return;
+          try { await getRendered(m, w); } catch (x) {}
+          if (my !== token) return;
+        }
+      }, PRELOAD_DELAY);
+    }
+  
+    function resetPageStyle() {
+      pgEl.classList.remove('dragging', 'snap', 'exit');
+      pgEl.style.transform = '';
+      pgEl.style.opacity = '';
+    }
+  
+    // opts.enter: 'l' = new page slides in from the left, 'r' = from the right
+    // opts.nav: true when the reader moved to this page (used for the milestone log)
+    async function show(n, opts) {
+      opts = opts || {};
+      n = clamp(n);
+      const my = ++token;
+      const w = cssWidth();
+      dropStale(n, w);
+      const have = cache.get(n + '@' + w);
+      if (!have || !have.done) $('busy').classList.add('on');
+      try {
+        const e = await getRendered(n, w);
+        if (my !== token) return;
+  
+        // let the old page finish sliding out before the new one appears
+        const wait = exitUntil - Date.now();
+        if (opts.enter && wait > 0) {
+          await sleep(wait);
+          if (my !== token) return;
+        }
+  
+        // text layer (selectable text)
+        const tl = document.createElement('div');
+        tl.className = 'textLayer';
+        tl.style.setProperty('--scale-factor', e.scale);
+        tl.style.setProperty('--total-scale-factor', e.scale);
+        tl.style.width = Math.floor(e.vp.width) + 'px';
+        tl.style.height = Math.floor(e.vp.height) + 'px';
+  
+        resetPageStyle();
+        pgEl.className = 'pg';
+        pgEl.replaceChildren(e.canvas, tl);
+        pgEl.style.width = Math.floor(e.vp.width) + 'px';
+        pgEl.style.height = Math.floor(e.vp.height) + 'px';
+        if (opts.enter) {
+          void pgEl.offsetWidth;
+          const cls = 'in-' + opts.enter;
+          pgEl.classList.add(cls);
+          setTimeout(() => pgEl.classList.remove(cls), 300);
+        }
+  
+        // scroll position (programmatic scrolls must not auto-hide the toolbar)
+        suppressUntil = Date.now() + 400;
+        if (!st.hideBar || panel.classList.contains('open')) bar.classList.remove('hidden');
+        if (opts.keepFrac != null) scroller.scrollTop = opts.keepFrac * pgEl.offsetHeight;
+        else if (opts.top) scroller.scrollTop = 0;
+  
+        const priorPage = st.page;
+        st.page = n; updateUI(); save();
+        if (opts.nav) recordForwardPage(priorPage, n);
+        if (opts.nav && n % MILESTONE_EVERY === 0) addMilestone(n);
+        $('busy').classList.remove('on');
+        $('loading').classList.add('done');
+  
+        evict(n, w);
+        schedulePreload(n, w, my);
+  
+        try {
+          const textLayer = new pdfjsLib.TextLayer({
+            textContentSource: e.page.streamTextContent(),
+            container: tl,
+            viewport: e.vp
+          });
+          await textLayer.render();
+        } catch (x) { /* text layer is optional */ }
+      } catch (err) {
+        if (err && err.name === 'RenderingCancelledException') return;
+        console.error(err);
+        resetPageStyle();
+        $('busy').classList.remove('on');
+        $('loading').classList.add('done');
+      }
+    }
+  
+    // ---------- navigation (Arabic book style) ----------
+    // Next page enters from the left, previous page enters from the right.
+    function go(n, enter) {
+      n = clamp(n);
+      if (n === st.page) return;
+      show(n, { enter: enter || null, top: true, nav: true });
+      if (!st.hideBar || panel.classList.contains('open')) bar.classList.remove('hidden');
+    }
+    const nextPage = () => go(st.page + 1, 'l');
+    const prevPage = () => go(st.page - 1, 'r');
+  
+    function updateUI() {
+      $('pageIn').value = st.page;
+      document.title = 'Page ' + st.page + ' / ' + TOTAL;
+    }
+  
+    $('pageIn').addEventListener('change', e => { go(parseInt(e.target.value, 10) || st.page); e.target.blur(); });
+    $('pageIn').addEventListener('focus', e => e.target.select());
+    // Single menu state controller. Both header buttons call the same function.
+    function setMenuOpen(open){
+      panel.classList.toggle('open',open);
+      $('btnMenu').setAttribute('aria-expanded',String(open));
+      $('pageBox').style.visibility=open?'hidden':'';
+      bar.classList.toggle('hidden',open?false:st.hideBar);
+      if(open){renderLog();renderStats();}
+    }
+    $('btnMenu').addEventListener('click',()=>setMenuOpen(!panel.classList.contains('open')));
+    $('brand').addEventListener('click',()=>{if(panel.classList.contains('open'))setMenuOpen(false);});
+    // ---------- tap to show / hide the toolbar ----------
+    scroller.addEventListener('click', () => {
+      if (panel.classList.contains('open')) return;
+      if (window.getSelection && String(window.getSelection())) return;
+      const hide = !bar.classList.contains('hidden');
+      st.hideBar = hide;
+      bar.classList.toggle('hidden', hide);
+      save();
+    });
+    // ---------- swipe with live visual feedback ----------
+    const hint = $('hint');   // drag = { x, y, mode: null | 'h' | 'v', ready } (declared above)
+  
+    function hideHint() { hint.style.opacity = '0'; hint.classList.remove('ready', 'end'); }
+  
+    function updateHint(dx, hasTarget, targetPage) {
+      const toRight = dx > 0;                       // dragging right reveals the left edge
+      hint.style.left = toRight ? '12px' : 'auto';
+      hint.style.right = toRight ? 'auto' : '12px';
+      const dist = Math.abs(dx);
+      const ready = hasTarget && dist >= SWIPE_MIN;
+      if (hasTarget) {
+        hint.innerHTML = '<span class="arrow">' + (toRight ? '›' : '‹') + '</span>' +
+          (toRight ? 'Next page' : 'Previous page') + '<b>' + targetPage + '</b>';
+      } else {
+        hint.innerHTML = toRight ? 'This is the<br>last page' : 'This is the<br>first page';
+      }
+      hint.classList.toggle('ready', ready);
+      hint.classList.toggle('end', !hasTarget);
+      hint.style.opacity = String(Math.min(1, dist / (SWIPE_MIN * 0.7)));
+      if (ready && !drag.ready && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+      drag.ready = ready;
+    }
+  
+    function snapBack() {
+      hideHint();
+      pgEl.classList.remove('dragging');
+      pgEl.classList.add('snap');
+      pgEl.style.transform = '';
+      pgEl.style.opacity = '';
+      setTimeout(() => pgEl.classList.remove('snap'), 260);
+    }
+  
+    function commit(toRight) {
+      hideHint();
       const w = scroller.clientWidth;
-      if (Math.abs(w - lastW) < 2) return;     // ignore mobile URL-bar height changes
-      lastW = w;
-      show(st.page, { keepFrac: scroller.scrollTop / Math.max(1, pgEl.offsetHeight) });
-    }, 250);
-  });
-
-  // ---------- offline support and "update available" ----------
-  let swReg = null, updating = false, reloaded = false;
-  const showUpdate = () => $('update').classList.add('show');
-  function applyUpdate() {
-    const waiting = swReg && swReg.waiting;
-    if (!waiting) { location.reload(); return; }
-    updating = true;
-    waiting.postMessage({ type: 'SKIP_WAITING' });
-    setTimeout(() => { if (!reloaded) { reloaded = true; location.reload(); } }, 4000);   // safety net
-  }
-  $('update').onclick = applyUpdate;
-  $('updX').onclick = e => { e.stopPropagation(); $('update').classList.remove('show'); };
-
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!updating || reloaded) return;       // ignore the first-install takeover
-      reloaded = true;
-      location.reload();
+      pgEl.classList.remove('dragging');
+      pgEl.classList.add('exit');
+      pgEl.style.transform = 'translateX(' + (toRight ? w : -w) + 'px)';
+      pgEl.style.opacity = '0';
+      exitUntil = Date.now() + EXIT_MS;
+      toRight ? nextPage() : prevPage();            // swipe right = next page
+    }
+  
+    scroller.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) { drag = null; return; }
+      if (window.getSelection && String(window.getSelection())) { drag = null; return; }   // selecting text
+      const t = e.touches[0];
+      drag = { x: t.clientX, y: t.clientY, mode: null, ready: false };
+      pgEl.classList.remove('snap', 'exit');
+    }, { passive: true });
+  
+    // Not passive on purpose: lets us cancel a downward pull at the top of the page (pull-to-refresh)
+    scroller.addEventListener('touchmove', e => {
+      if (!drag) return;
+      if (e.touches.length > 1) { if (drag.mode === 'h') snapBack(); drag = null; return; }
+      const t = e.touches[0];
+      const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+      if (scroller.scrollTop <= 1 && dy > 0 && Math.abs(dy) >= Math.abs(dx) && e.cancelable) e.preventDefault();
+      if (!drag.mode) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+        drag.mode = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'h' : 'v';   // horizontal swipe vs. normal scroll
+        if (drag.mode === 'h') {
+          pgEl.classList.remove('in-l', 'in-r');
+          pgEl.classList.add('dragging');
+        }
+      }
+      if (drag.mode !== 'h') return;
+      const target = st.page + (dx > 0 ? 1 : -1);
+      const has = target >= 1 && target <= TOTAL;
+      const tx = dx * (has ? DRAG_FOLLOW : DRAG_EDGE);
+      const w = Math.max(1, scroller.clientWidth);
+      pgEl.style.transform = 'translateX(' + tx + 'px)';
+      pgEl.style.opacity = String(1 - Math.min(Math.abs(tx) / w, 0.6) * 0.5);
+      updateHint(dx, has, target);
+    }, { passive: false });
+  
+    scroller.addEventListener('touchend', e => {
+      if (!drag) return;
+      const s = drag; drag = null;
+      if (s.mode !== 'h') return;
+      if (e.touches.length) { snapBack(); return; }
+      const t = e.changedTouches[0];
+      const dx = t.clientX - s.x;
+      const target = st.page + (dx > 0 ? 1 : -1);
+      const has = target >= 1 && target <= TOTAL;
+      if (has && Math.abs(dx) >= SWIPE_MIN) commit(dx > 0);
+      else snapBack();                              // not far enough, or no page that way
+    }, { passive: true });
+  
+    scroller.addEventListener('touchcancel', () => {
+      if (drag && drag.mode === 'h') snapBack();
+      drag = null;
+    }, { passive: true });
+  
+    // ---------- keyboard ----------
+    document.addEventListener('keydown', e => {
+      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft') nextPage();
+      else if (e.key === 'ArrowRight') prevPage();
+      else if (e.key === 'Home' && e.ctrlKey) go(1);
+      else if (e.key === 'End' && e.ctrlKey) go(TOTAL);
     });
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      swReg = reg;
-      if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        if (!nw) return;
-        nw.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate();
-        });
+  
+    // ---------- auto-hide toolbar on scroll & remember scroll position ----------
+    let lastTop = 0, saveT = null;
+    scroller.addEventListener('scroll', () => {
+      const y = scroller.scrollTop;
+      if (Date.now() < suppressUntil) { lastTop = y; return; }
+      if (!st.hideBar && !panel.classList.contains('open')) { // if you hid the toolbar by tapping, scrolling leaves it alone
+        if (y < 8 || y < lastTop - 8) bar.classList.remove('hidden');
+        else if (y > lastTop + 12) { bar.classList.add('hidden'); }
+      }
+      lastTop = y;
+      clearTimeout(saveT);
+      saveT = setTimeout(() => { st.sy = y / Math.max(1, pgEl.offsetHeight); save(); }, 400);
+    }, { passive: true });
+    const saveScroll = () => { st.sy = scroller.scrollTop / Math.max(1, pgEl.offsetHeight); save(); };
+    window.addEventListener('pagehide', saveScroll);
+  
+    // ---------- re-fit when the width changes (rotation, resize) ----------
+    let lastW = scroller.clientWidth, rzT = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(rzT);
+      rzT = setTimeout(() => {
+        const w = scroller.clientWidth;
+        if (Math.abs(w - lastW) < 2) return;     // ignore mobile URL-bar height changes
+        lastW = w;
+        show(st.page, { keepFrac: scroller.scrollTop / Math.max(1, pgEl.offsetHeight) });
+      }, 250);
+    });
+  
+    // ---------- offline support and "update available" ----------
+    let swReg = null, updating = false, reloaded = false;
+    const showUpdate = () => $('update').classList.add('show');
+    function applyUpdate() {
+      const waiting = swReg && swReg.waiting;
+      if (!waiting) { location.reload(); return; }
+      updating = true;
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(() => { if (!reloaded) { reloaded = true; location.reload(); } }, 4000);   // safety net
+    }
+    $('update').onclick = applyUpdate;
+    $('updX').onclick = e => { e.stopPropagation(); $('update').classList.remove('show'); };
+  
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!updating || reloaded) return;       // ignore the first-install takeover
+        reloaded = true;
+        location.reload();
       });
-    }).catch(e => console.warn('SW', e));
-    // look for a new version each time the app comes back to the front
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && swReg) swReg.update().catch(() => {});
-    });
-  }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveScroll(); });
-
-  // ---------- go ----------
-  updateUI();
-  await show(st.page, { keepFrac: st.sy || 0 });
-  lastTop = scroller.scrollTop;
-})();
-</script>
-</body>
-</html>
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        swReg = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
+        reg.addEventListener('updatefound', () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdate();
+          });
+        });
+      }).catch(e => console.warn('SW', e));
+      // look for a new version each time the app comes back to the front
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && swReg) swReg.update().catch(() => {});
+      });
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveScroll(); });
+  
+    // ---------- go ----------
+    updateUI();
+    await show(st.page, { keepFrac: st.sy || 0 });
+    lastTop = scroller.scrollTop;
+  })();
+  </script>
+  </body>
+  </html>
+  
