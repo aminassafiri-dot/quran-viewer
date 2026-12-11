@@ -191,7 +191,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // App display version; no service worker update dependency.
-    const APP_VERSION = 'v18';
+    const APP_VERSION = 'v19';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
@@ -706,15 +706,10 @@
     }
     scroller.addEventListener('scroll', updateReadingIndicator, {passive:true});
     window.addEventListener('resize', updateReadingIndicator);
-    // ---------- auto-hide toolbar on scroll & remember scroll position ----------
+    // ---------- remember scroll position; toolbar visibility changes only on page tap ----------
     let lastTop = 0, saveT = null;
     scroller.addEventListener('scroll', () => {
       const y = scroller.scrollTop;
-      if (Date.now() < suppressUntil) { lastTop = y; return; }
-      if (!st.hideBar && !panel.classList.contains('open')) { // if you hid the toolbar by tapping, scrolling leaves it alone
-        if (y < 8 || y < lastTop - 8) bar.classList.remove('hidden');
-        else if (y > lastTop + 12) { bar.classList.add('hidden'); }
-      }
       lastTop = y;
       clearTimeout(saveT);
       saveT = setTimeout(() => { st.sy = y / Math.max(1, pgEl.offsetHeight); save(); }, 400);
