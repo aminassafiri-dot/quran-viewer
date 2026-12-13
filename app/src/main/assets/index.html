@@ -191,7 +191,7 @@
     const sleep = ms => new Promise(r => setTimeout(r, ms));
   
     // App display version; no service worker update dependency.
-    const APP_VERSION = 'v20';
+    const APP_VERSION = 'v21';
     $('verLbl').textContent = 'Version ' + APP_VERSION;
   
     const DOC_ID = 'quran_pages_1-604';
@@ -240,7 +240,7 @@
     const hm = /[#&]p=(\d+)/.exec(location.hash);
     if (hm) st.page = parseInt(hm[1], 10);
     function save() {
-      writeData(KEY, st); scheduleBackup();
+      writeData(KEY, st);
       try { history.replaceState(null, '', '#p=' + st.page); } catch (e) {}
     }
   
@@ -340,7 +340,7 @@
     let backupTimer=null, backupBusy=false;
     function scheduleBackup(){ if (!ghConfig.auto || !ghConfig.token || backupBusy) return;
       clearTimeout(backupTimer);backupTimer=setTimeout(()=>{ githubBackup().catch(()=>{}); },12000); }
-    function backupPayload(){return {format:'quran-reader-backup',version:1,exportedAt:new Date().toISOString(),state:st,log:log,daily:daily};}
+    function backupPayload(){return {format:'quran-reader-backup',version:1,exportedAt:new Date().toISOString(),state:{...st,sy:0},log:log,daily:daily};}
     function utf8base64(str){const bytes=new TextEncoder().encode(str);let bin='';for(const b of bytes)bin+=String.fromCharCode(b);return btoa(bin);}
     function decodeBase64(str){const bin=atob(str.replace(/\s/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
     function githubDetails(){const {owner,repo,token}=ghConfig;
@@ -529,6 +529,7 @@
   
         const priorPage = st.page;
         st.page = n; updateUI(); save();
+        if (priorPage !== n) scheduleBackup();
         if (opts.nav) recordForwardPage(priorPage, n);
         if (opts.nav && n % MILESTONE_EVERY === 0) addMilestone(n);
         $('busy').classList.remove('on');
