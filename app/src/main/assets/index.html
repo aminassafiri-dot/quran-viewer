@@ -505,7 +505,7 @@
   
         // Visually crop the PDF's printed page-number band on every page.
         // Keep the original PDF and canvas untouched; crop the displayed viewport only.
-        const cropTop = Math.min(65, Math.max(0, Math.floor(e.vp.height) - 1)); // fixed 65 CSS-pixel top crop, independent of page height
+        const cropTop = Math.min(60, Math.max(0, Math.floor(e.vp.height) - 1)); // fixed 65 CSS-pixel top crop, independent of page height
         e.canvas.style.top = -cropTop + 'px';
         tl.style.top = -cropTop + 'px';
         resetPageStyle();
